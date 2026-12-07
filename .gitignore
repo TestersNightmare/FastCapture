@@ -5,6 +5,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
 .venv/
 venv/
@@ -15,19 +16,71 @@ venv/
 .env.*
 !.env.example
 *.log
+*.tmp
+*.bak
+*~
 Thumbs.db
 Desktop.ini
 
-# Compilers, QA screenshots, scratch packages and local tools
+# build/ mixes maintained scripts with generated files and one-off probes.
 /build/*
-!/build/qa_*.py
+!/build/qa_browser_light.py
+!/build/qa_caption_grid.py
+!/build/qa_compact_native_window.py
+!/build/qa_custom_frame.py
+!/build/qa_draw_palette.py
+!/build/qa_draw_properties.py
+!/build/qa_drawing_layers.py
+!/build/qa_editor_caption.py
+!/build/qa_file_dialog_grid.py
+!/build/qa_left_suite.py
+!/build/qa_native_drags.py
+!/build/qa_opaque_edges.py
+!/build/qa_parameter_panels.py
+!/build/qa_popup_pin.py
+!/build/qa_save_question.py
+!/build/qa_viewer_edit.py
+!/build/qa_viewer_forward.py
 !/build/run_left_checks.py
 !/build/assemble_format_release.py
 !/build/install_portable.py
+
+# Local builds, archives and native compiler output.
 /dist/
 /release/
 target/
+*.exe
+*.dll
+*.pyd
+*.lib
 *.obj
 *.pdb
 *.ilk
 *.exp
+*.res
+*.zip
+*.7z
+*.whl
+# The PDF renderer is a bundled input required by FastCapture.spec.
+!/pypdfium2_raw/pdfium.dll
+
+# Generated test captures, recordings and documents belong outside source control.
+/test-results/
+/pytest-of-*/
+/tests/tmp/
+/tests/output/
+/tests/artifacts/
+/tests/**/*.png
+/tests/**/*.jpg
+/tests/**/*.mp4
+/tests/**/*.pdf
+/tests/**/*.docx
+# Loose exports in the project root. Application artwork lives under icon/.
+/*.png
+/*.jpg
+/*.jpeg
+/*.gif
+/*.mp4
+/*.mkv
+/*.pdf
+/*.docx
