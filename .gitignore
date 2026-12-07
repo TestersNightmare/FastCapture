@@ -1,0 +1,33 @@
+# Local Python and IDE state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+.idea/
+.vscode/
+.vs/
+.env
+.env.*
+!.env.example
+*.log
+Thumbs.db
+Desktop.ini
+
+# Compilers, QA screenshots, scratch packages and local tools
+/build/*
+!/build/qa_*.py
+!/build/run_left_checks.py
+!/build/assemble_format_release.py
+!/build/install_portable.py
+/dist/
+/release/
+target/
+*.obj
+*.pdb
+*.ilk
+*.exp
