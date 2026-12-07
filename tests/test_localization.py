@@ -6,7 +6,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QLocale, Qt
 from PySide6.QtWidgets import QApplication, QPushButton, QStyleOptionMenuItem, QToolButton, QWidget, QHBoxLayout
 
-import i18n
+import fastcapture.ui.i18n as i18n
 
 
 class LanguageTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class LanguageTests(unittest.TestCase):
         menu = i18n.DisplayMenu()
         choices = i18n.add_language_menu(menu)
         german = next(a for a in choices.actions() if a.data() == "de")
-        with patch("i18n.QSettings") as settings:
+        with patch("fastcapture.ui.i18n.QSettings") as settings:
             german.trigger()
             settings.return_value.setValue.assert_called_once_with(i18n.LANGUAGE_KEY, "de")
 
@@ -92,8 +92,8 @@ class LanguageTests(unittest.TestCase):
 
     def test_translated_browser_editor_and_panel_share_command_geometry(self):
         from PySide6.QtGui import QImage
-        from main import Controller
-        from viewer import EditingWindow
+        from fastcapture.app.application import Controller
+        from fastcapture.viewer.viewer import EditingWindow
         app = QApplication.instance()
         left, = [s for s in app.screens() if s != app.primaryScreen()
                  and s.geometry().right() < app.primaryScreen().geometry().left()]

@@ -9,12 +9,12 @@ from PySide6.QtCore import Qt,QPoint,QPointF,QRect,QSize,QSettings
 from PySide6.QtGui import QColor,QImage,QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QMenu,QToolButton,QPushButton,QLabel
-from document import flatten,save_file,load_file
-from drawing import DrawDialog
-from main import Controller,Panel
-from panel_dock import edge_position,nearest_edge
-from shortcuts import DRAW,EDITOR,GLOBAL,ShortcutDialog
-import windows
+from fastcapture.documents.document import flatten,save_file,load_file
+from fastcapture.editor.drawing import DrawDialog
+from fastcapture.app.application import Controller,Panel
+from fastcapture.capture.panel_dock import edge_position,nearest_edge
+from fastcapture.app.shortcuts import DRAW,EDITOR,GLOBAL,ShortcutDialog
+import fastcapture.integrations.windows as windows
 
 class LayoutControls(unittest.TestCase):
     @classmethod
@@ -92,7 +92,7 @@ class LayoutControls(unittest.TestCase):
 
     def test_editor_toolbar_order_corner_menu_and_four_edges(self):
         from PySide6.QtCore import QTimer
-        from tool_buttons import MenuCorner
+        from fastcapture.ui.tool_buttons import MenuCorner
         ed=self.app.edit(self.img)
         host=self.app.host
         bar=ed.command_bar
@@ -226,12 +226,12 @@ class LayoutControls(unittest.TestCase):
             p.move(origin)
             p.finish_drag(p.geometry().center())
             self.assertEqual(p.edge,edge)
-            with patch("panel_dock.QCursor.pos",return_value=origin-QPoint(100,100)):
+            with patch("fastcapture.capture.panel_dock.QCursor.pos",return_value=origin-QPoint(100,100)):
                 p.last_inside=0
                 p.check_edge()
                 self.assertTrue(p.collapsed)
                 self.assertEqual(p.mask().boundingRect(),p.strip())
-            with patch("panel_dock.QCursor.pos",return_value=p.mapToGlobal(p.strip().center())):
+            with patch("fastcapture.capture.panel_dock.QCursor.pos",return_value=p.mapToGlobal(p.strip().center())):
                 p.check_edge()
                 self.assertFalse(p.collapsed)
                 self.assertTrue(p.mask().isEmpty())
@@ -253,7 +253,7 @@ class LayoutControls(unittest.TestCase):
             self.assertEqual(nearest_edge(QRect(pos,QSize(50,400)),neg),edge)
 
     def test_panel_order_hover_names_and_fixed_region_menu(self):
-        from fixed_region import saved_region,FixedRegionMenu,RegionPresetButton
+        from fastcapture.capture.fixed_region import saved_region,FixedRegionMenu,RegionPresetButton
         p=self.app.panel
         buttons=[p.layout().itemAt(i).widget() for i in range(p.layout().count())]
         self.assertEqual(buttons[-3:], [p.window_button, p.grip, p.scale_grip])
@@ -271,7 +271,7 @@ class LayoutControls(unittest.TestCase):
         self.assertEqual({b.text() for b in menu.preset.buttons()},
                          {"4:3","16:10","16:9","3:4","10:16","9:16","21:9","9:21","1:1"})
         self.assertIsNone(buttons[0].menu())
-        from tool_buttons import MenuCorner
+        from fastcapture.ui.tool_buttons import MenuCorner
         self.assertFalse(buttons[6].findChildren(MenuCorner))
         self.assertEqual(menu.preset.checkedButton().text(),"4:3")
         with patch.object(menu,"command") as start:
@@ -281,7 +281,7 @@ class LayoutControls(unittest.TestCase):
             self.assertEqual(saved_region(),("fixed",(640,360)))
             menu.popup(self.app.panel.screen().availableGeometry().center())
             self.qt.processEvents()
-            from ui_theme import apply_theme
+            from fastcapture.ui.ui_theme import apply_theme
             grid=menu.actions()[0].defaultWidget().layout()
             self.assertEqual((grid.rowCount(),grid.columnCount()),(10,3))
             self.assertEqual([grid.itemAtPosition(r,0).widget().text() for r in (0,5)],["固定大小","固定比例"])
@@ -356,7 +356,7 @@ class LayoutControls(unittest.TestCase):
         area=screen.availableGeometry()
         image=QImage(area.size(),QImage.Format_RGB32)
         image.fill(Qt.gray)
-        with patch("main.desktop",return_value=(image,area,[(screen,area,image)])),patch("windows.cursor",return_value=area.center()):
+        with patch("fastcapture.app.application.desktop",return_value=(image,area,[(screen,area,image)])),patch("fastcapture.integrations.windows.cursor",return_value=area.center()):
             for group,label,mode,size in ((menu.sizes,"640×480","fixed",(640,480)),(menu.preset,"9:16","ratio",(9,16))):
                 menu.popup(area.center())
                 self.qt.processEvents()
@@ -383,7 +383,7 @@ class LayoutControls(unittest.TestCase):
             self.assertIn("main.py",stored[windows.PANEL_STARTUP])
             toggle.trigger()
             self.assertFalse(stored)
-        with patch("windows.Hotkeys"),patch.object(QApplication,"quit") as quit_app:
+        with patch("fastcapture.integrations.windows.Hotkeys"),patch.object(QApplication,"quit") as quit_app:
             self.app.show_panel()
             ed=self.app.edit(self.img)
             ed.saved=ed.revision
@@ -395,8 +395,8 @@ class LayoutControls(unittest.TestCase):
             quit_app.assert_not_called()
 
     def test_browser_tool_hints_and_drag_rotation(self):
-        from capture import position_tool_hint
-        from edit_dialogs import Parameters,RotationPreview
+        from fastcapture.capture.capture import position_tool_hint
+        from fastcapture.editor.edit_dialogs import Parameters,RotationPreview
         ed=self.app.edit(self.img)
         host=self.app.host
         self.qt.processEvents()
@@ -441,14 +441,14 @@ class LayoutControls(unittest.TestCase):
         self.assertEqual(ed.image,self.img)
 
     def test_panel_file_picker_and_browser_screen_tools(self):
-        from pdf_content import blank_pdf
-        from pdf_viewer import PdfViewer
+        from fastcapture.documents.pdf_content import blank_pdf
+        from fastcapture.documents.pdf_viewer import PdfViewer
         with tempfile.TemporaryDirectory() as tmp:
             image=Path(tmp)/"photo.png"
             pdf=Path(tmp)/"pages.pdf"
             self.img.save(str(image))
             pdf.write_bytes(blank_pdf())
-            with patch("main.QFileDialog.getOpenFileNames",return_value=([str(image),str(pdf)],"")) as picker:
+            with patch("fastcapture.app.application.QFileDialog.getOpenFileNames",return_value=([str(image),str(pdf)],"")) as picker:
                 self.app.panel.buttons[0].click()
             self.assertIn("*.pdf",picker.call_args.args[3])
             self.assertEqual(len(self.app.editors),2)
@@ -460,7 +460,7 @@ class LayoutControls(unittest.TestCase):
             desktop=(self.img,screen.geometry(),[(screen,screen.geometry(),self.img)])
             ed=host.current()
             menu=next(b.menu() for b in ed.command_bar.findChildren(QToolButton) if b.menu() and b.menu().title()=="工具")
-            with patch("main.desktop",return_value=desktop),patch("windows.cursor",return_value=anchor):
+            with patch("fastcapture.app.application.desktop",return_value=desktop),patch("fastcapture.integrations.windows.cursor",return_value=anchor):
                 for mode,label in (("pick","取色器"),("ruler","像素标尺"),("magnifier","放大镜"),("cross","十字线")):
                     next(a for a in menu.actions() if a.text()==label).trigger()
                     QTest.qWait(330)
@@ -475,7 +475,7 @@ class LayoutControls(unittest.TestCase):
                     self.assertFalse(self.app.busy)
 
     def test_fixed_region_and_ratio_on_offset_desktop(self):
-        from capture import ratio_rect,Selection
+        from fastcapture.capture.capture import ratio_rect,Selection
         area=QRect(-250,-100,900,680)
         anchor=QPoint(120,100)
         for sign_x,sign_y in [(1,1),(-1,-1),(-1,1),(1,-1)]:
@@ -512,7 +512,7 @@ class LayoutControls(unittest.TestCase):
             self.assertEqual(tooltip.call_args.args[1:3],("截图取字",button))
 
     def test_freehand_opposite_overlaps_in_capture_and_editor(self):
-        from capture import Selection
+        from fastcapture.capture.capture import Selection
         points=[QPoint(x,y) for x,y in [(5,5),(50,5),(50,50),(5,50),(5,5),
                                       (20,20),(20,65),(65,65),(65,20),(20,20)]]
         s=Selection.__new__(Selection)
@@ -611,13 +611,13 @@ class LayoutControls(unittest.TestCase):
         panel.edge="top"
         panel.configure(auto_hide=True)
         edge=panel.mapToGlobal(panel.strip().center())
-        with patch("panel_dock.QCursor.pos",return_value=edge):
+        with patch("fastcapture.capture.panel_dock.QCursor.pos",return_value=edge):
             panel.after_use(True)
             panel.check_edge()
             self.assertTrue(panel.collapsed)
-        with patch("panel_dock.QCursor.pos",return_value=edge+QPoint(0,50)):
+        with patch("fastcapture.capture.panel_dock.QCursor.pos",return_value=edge+QPoint(0,50)):
             panel.check_edge()
-        with patch("panel_dock.QCursor.pos",return_value=edge):
+        with patch("fastcapture.capture.panel_dock.QCursor.pos",return_value=edge):
             panel.check_edge()
             self.assertFalse(panel.collapsed)
 

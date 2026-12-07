@@ -10,9 +10,9 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPdfWriter
 from PySide6.QtWidgets import QDialog
 from pypdf import PdfWriter
 
-from pdf_document import PdfSource, page_range
-from word_document import write_docx, preview_text, W
-from document_export import WordReview
+from fastcapture.documents.pdf_document import PdfSource, page_range
+from fastcapture.documents.word_document import write_docx, preview_text, W
+from fastcapture.documents.document_export import WordReview
 
 
 class PdfExportTests(unittest.TestCase):
@@ -53,10 +53,10 @@ class PdfExportTests(unittest.TestCase):
         self.assertEqual(after.render(1),source.render(1))
 
     def test_pdf_browser_pages_save_and_png(self):
-        from main import Controller
-        from document_export import export_png, ExportOptions
+        from fastcapture.app.application import Controller
+        from fastcapture.documents.document_export import export_png, ExportOptions
         app = Controller(True)
-        with patch("main.QMessageBox.warning",side_effect=AssertionError):
+        with patch("fastcapture.app.application.QMessageBox.warning",side_effect=AssertionError):
             view = app.open_path(self.original)
         self.assertIsNotNone(view)
         self.addCleanup(lambda:app.host.hide())
@@ -72,7 +72,7 @@ class PdfExportTests(unittest.TestCase):
         view.history(False)
         self.assertEqual(view.revision,view.saved)
         view.history(True)
-        with patch("pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(result),"")):
+        with patch("fastcapture.documents.pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(result),"")):
             self.assertTrue(view.save())
         self.assertEqual(view.saved,view.revision)
         def select(dialog):
@@ -80,7 +80,7 @@ class PdfExportTests(unittest.TestCase):
             dialog.mode.setCurrentText("96")
             dialog.accept()
             return QDialog.Accepted
-        with patch.object(ExportOptions,"exec",select), patch("document_export.QFileDialog.getExistingDirectory",return_value=str(self.root)):
+        with patch.object(ExportOptions,"exec",select), patch("fastcapture.documents.document_export.QFileDialog.getExistingDirectory",return_value=str(self.root)):
             export_png(view)
         files = sorted((self.root/"browser-PNG").glob("*.png"))
         self.assertEqual(len(files),2)
@@ -112,16 +112,16 @@ class PdfExportTests(unittest.TestCase):
             self.assertEqual(len(xml.findall(".//w:tbl/w:tr/w:tc",{"w":W})),4)
 
     def test_pdf_editor_commit_and_ocr_consent(self):
-        from document_export import export_word, ExportOptions
-        from main import Controller
+        from fastcapture.documents.document_export import export_word, ExportOptions
+        from fastcapture.app.application import Controller
         from PySide6.QtWidgets import QMessageBox
         app = Controller(True)
         view = app.open_path(self.original)
-        with patch("pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
+        with patch("fastcapture.documents.pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
             view.open_object_editor()
         window = view.draw_window
         # Commit a real text object; local extraction now includes it on the edited page.
-        from pdf_content import put_text
+        from fastcapture.documents.pdf_content import put_text
         window.record(put_text(window.source.data,0,"New",(20,90)),0)
         window.accept()
         self.assertIn("New",view.source.text(0))
@@ -135,10 +135,10 @@ class PdfExportTests(unittest.TestCase):
             dialog.accept()
             return QDialog.Accepted
         target = self.root/"ocr.docx"
-        with patch.object(ExportOptions,"exec",select), patch("document_export.QMessageBox.question",return_value=QMessageBox.No), patch("document_export.recognize",side_effect=AssertionError) as no_upload:
+        with patch.object(ExportOptions,"exec",select), patch("fastcapture.documents.document_export.QMessageBox.question",return_value=QMessageBox.No), patch("fastcapture.documents.document_export.recognize",side_effect=AssertionError) as no_upload:
             export_word(view)
             no_upload.assert_not_called()
-        with patch.object(ExportOptions,"exec",select), patch("document_export.QMessageBox.question",return_value=QMessageBox.Yes), patch("document_export.config",return_value=("test","test","")), patch("document_export.recognize",return_value="项目\t金额\n甲\t12") as ocr, patch.object(WordReview,"exec",review), patch("document_export.QFileDialog.getSaveFileName",return_value=(str(target),"")), patch("document_export.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+m)):
+        with patch.object(ExportOptions,"exec",select), patch("fastcapture.documents.document_export.QMessageBox.question",return_value=QMessageBox.Yes), patch("fastcapture.documents.document_export.config",return_value=("test","test","")), patch("fastcapture.documents.document_export.recognize",return_value="项目\t金额\n甲\t12") as ocr, patch.object(WordReview,"exec",review), patch("fastcapture.documents.document_export.QFileDialog.getSaveFileName",return_value=(str(target),"")), patch("fastcapture.documents.document_export.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+m)):
             export_word(view)
             self.assertEqual(ocr.call_count,1)
         with ZipFile(target) as z:
@@ -148,8 +148,8 @@ class PdfExportTests(unittest.TestCase):
         view.close()
 
     def test_word_local_text_tables_images_and_page_ranges(self):
-        from document_export import ExportOptions, export_word
-        from main import Controller
+        from fastcapture.documents.document_export import ExportOptions, export_word
+        from fastcapture.app.application import Controller
         self.assertEqual(page_range("2, 1-2",2),[1,0])
         for item in ("","0","2-1","1-3","9,1"):
             with self.assertRaises(ValueError):
@@ -168,7 +168,7 @@ class PdfExportTests(unittest.TestCase):
             d.edit.appendPlainText("名称\t数量\n苹果\t3")
             d.accept()
             return QDialog.Accepted
-        with patch("document_export.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)), patch.object(ExportOptions,"exec",select), patch.object(WordReview,"exec",review), patch("document_export.recognize",side_effect=AssertionError), patch("document_export.QFileDialog.getSaveFileName",return_value=(str(target),"")):
+        with patch("fastcapture.documents.document_export.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)), patch.object(ExportOptions,"exec",select), patch.object(WordReview,"exec",review), patch("fastcapture.documents.document_export.recognize",side_effect=AssertionError), patch("fastcapture.documents.document_export.QFileDialog.getSaveFileName",return_value=(str(target),"")):
             export_word(view)
         with ZipFile(target) as z:
             self.assertIsNone(z.testzip())

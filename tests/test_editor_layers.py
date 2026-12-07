@@ -9,10 +9,10 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from document import flatten, load_file, save_file
-from drawing import DrawDialog, SOLID_TOOLS
-from drawing_layers import hit_layers
-from ui_theme import apply_theme
+from fastcapture.documents.document import flatten, load_file, save_file
+from fastcapture.editor.drawing import DrawDialog, SOLID_TOOLS
+from fastcapture.editor.drawing_layers import hit_layers
+from fastcapture.ui.ui_theme import apply_theme
 
 
 class EditorLayerTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class EditorLayerTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "stamp.png"
             self.image.save(str(path))
-            with patch("drawing.QFileDialog.getOpenFileName", return_value=(str(path), "PNG")):
+            with patch("fastcapture.editor.drawing.QFileDialog.getOpenFileName", return_value=(str(path), "PNG")):
                 for tool, action in d.tool_actions.items():
                     with self.subTest(tool=tool):
                         d.base = self.image
@@ -147,8 +147,8 @@ class EditorLayerTests(unittest.TestCase):
             self.assertEqual(image.pixelColor(65,20).alpha(), alpha)
 
     def test_adjustments_and_layer_stack_share_document(self):
-        from main import Controller
-        from viewer import EditingWindow
+        from fastcapture.app.application import Controller
+        from fastcapture.viewer.viewer import EditingWindow
         app = QApplication.instance()
         window = EditingWindow(app=Controller(True),image=self.image,screen=self.screen)
         window.resize(610,800)

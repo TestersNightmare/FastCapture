@@ -9,10 +9,10 @@ from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QImage, QWheelEve
 from PySide6.QtWidgets import QApplication
 from pypdf import PdfWriter
 
-from pdf_content import (blank_pdf, put_text, put_image, modify_object, page_items,
+from fastcapture.documents.pdf_content import (blank_pdf, put_text, put_image, modify_object, page_items,
                          page_command, raw, pdf_bytes)
-from pdf_document import PdfSource
-from main import Controller
+from fastcapture.documents.pdf_document import PdfSource
+from fastcapture.app.application import Controller
 
 
 class PdfProductionTests(unittest.TestCase):
@@ -65,10 +65,10 @@ class PdfProductionTests(unittest.TestCase):
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QDialog,QPlainTextEdit
         app=Controller(True)
-        with patch("pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
+        with patch("fastcapture.documents.pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
             app.new_pdf()
         view=app.host.current()
-        from pdf_page_editor import PdfPageEditor
+        from fastcapture.documents.pdf_page_editor import PdfPageEditor
         self.assertIsInstance(view.draw_window,PdfPageEditor)
         view.draw_window.reject()
         view.open_object_editor()
@@ -97,7 +97,7 @@ class PdfProductionTests(unittest.TestCase):
         self.assertIn("替换后的正文",editor.source.text(0))
         editor.accept()
         path=self.folder/"created.pdf"
-        with patch("pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(path),"")):
+        with patch("fastcapture.documents.pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(path),"")):
             self.assertTrue(view.save())
         self.assertIn("替换后的正文",PdfSource(path).text(0))
         view.close()
@@ -164,7 +164,7 @@ class PdfProductionTests(unittest.TestCase):
         wheel(view.overview,-120)
         self.assertEqual(view.page_index,4)
         self.assertEqual(len(view.overview.tiles),1)
-        with patch("pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
+        with patch("fastcapture.documents.pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
             view.open_object_editor()
         editor=view.draw_window
         wheel(editor.canvas,120)
@@ -180,7 +180,7 @@ class PdfProductionTests(unittest.TestCase):
         self.assertEqual(view.source.count,5)
         view.history(True)
         path=self.folder/"result.pdf"
-        with patch("pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(path),"")):
+        with patch("fastcapture.documents.pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(path),"")):
             self.assertTrue(view.save())
         self.assertEqual(PdfSource(path).count,6)
         self.assertEqual(PdfSource(other).count,5)
@@ -194,7 +194,7 @@ class PdfProductionTests(unittest.TestCase):
 
     def test_default_bitmap_pages_cancel_apply_and_history(self):
         from PySide6.QtGui import QPainter
-        from pdf_page_editor import PdfPageEditor
+        from fastcapture.documents.pdf_page_editor import PdfPageEditor
         data=page_command(self.data,0,"blank")
         data=put_text(data,1,"Untouched",(20,40))
         data=page_command(data,1,"blank")
@@ -210,7 +210,7 @@ class PdfProductionTests(unittest.TestCase):
         view=app.open_path(self.path)
         self.addCleanup(app.host.hide)
         for apply in (False,True):
-            with patch("pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
+            with patch("fastcapture.documents.pdf_viewer.QMessageBox.warning",side_effect=lambda _,t,m:self.fail(t+" "+m)):
                 view.open_draw()
             window=view.draw_window
             self.assertIsInstance(window,PdfPageEditor)
@@ -240,7 +240,7 @@ class PdfProductionTests(unittest.TestCase):
         self.assertIn("Untouched",view.source.text(1))
         self.assertEqual(view.source.qt.pagePointSize(2).width(),150)
         target=self.folder/"bitmap.pdf"
-        with patch("pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(target),"")):
+        with patch("fastcapture.documents.pdf_viewer.QFileDialog.getSaveFileName",return_value=(str(target),"")):
             self.assertTrue(view.save())
         self.assertEqual(PdfSource(target).render(0,72).pixelColor(26,26),QColor(Qt.blue))
         self.assertEqual(self.path.read_bytes(),data)
@@ -256,7 +256,7 @@ class PdfProductionTests(unittest.TestCase):
 
     def test_raster_replacement_with_shared_content_streams(self):
         from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject
-        from pdf_content import raster_pages
+        from fastcapture.documents.pdf_content import raster_pages
         writer=PdfWriter()
         key=NameObject("/Contents")
         def stream(commands):
@@ -325,7 +325,7 @@ class PdfProductionTests(unittest.TestCase):
     def test_spread_renders_at_device_resolution_and_zoom(self):
         from PySide6.QtCore import QSize,QRect
         from PySide6.QtGui import QAction
-        from pdf_edit_ui import SpreadPage
+        from fastcapture.documents.pdf_edit_ui import SpreadPage
         self.path.write_bytes(page_command(self.data,0,"blank"))
         app=Controller(True)
         view=app.open_path(self.path)

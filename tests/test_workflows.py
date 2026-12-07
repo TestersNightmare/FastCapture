@@ -12,10 +12,10 @@ from PySide6.QtGui import QImage,QColor,QWheelEvent,QPainter
 from PySide6.QtWidgets import QApplication
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtTest import QTest
-from capture import overlap
-from document import flatten,save_file,load_file
-from main import Controller
-from ocr import OcrDialog
+from fastcapture.capture.capture import overlap
+from fastcapture.documents.document import flatten,save_file,load_file
+from fastcapture.app.application import Controller
+from fastcapture.integrations.ocr import OcrDialog
 
 class Workflows(unittest.TestCase):
     @classmethod
@@ -108,7 +108,7 @@ class Workflows(unittest.TestCase):
         self.assertIn(b"/Count 2",pdf.read_bytes())
 
     def test_draw_workspace_commit_cancel_and_export(self):
-        from drawing import DrawDialog
+        from fastcapture.editor.drawing import DrawDialog
         ed = self.control.edit(self.image)
         self.qt.processEvents()
         states = []
@@ -145,14 +145,14 @@ class Workflows(unittest.TestCase):
         self.assertFalse(ed.marks)
 
     def test_capture_saves_without_a_browser_and_keeps_failed_edits(self):
-        from viewer import EditingWindow
+        from fastcapture.viewer.viewer import EditingWindow
         from datetime import datetime
         QSettings().setValue("files/directory",str(self.root))
         written=[]
         mark=dict(kind="rect",points=[[12,14],[52,55]],width=2,color="#006633",fill="#ffe574")
         with patch.object(self.control,"track") as track,patch.object(self.control,"edit",side_effect=AssertionError("unexpected browser")):
             for destination in ("编辑器","绘图"):
-                with patch("document.datetime") as clock:
+                with patch("fastcapture.documents.document.datetime") as clock:
                     clock.now.return_value=datetime(2026,12,7,12,34,56)
                     self.control.output(self.image,destination)
                 dialog=track.call_args.args[0]
@@ -160,11 +160,11 @@ class Workflows(unittest.TestCase):
                 self.assertTrue(dialog.capture)
                 self.assertTrue(dialog.editor.header.isHidden())
                 dialog.ink.change([mark],0)
-                with patch("document.save_file",side_effect=OSError),patch("editor.QMessageBox.warning"):
+                with patch("fastcapture.documents.document.save_file",side_effect=OSError),patch("fastcapture.editor.editor.QMessageBox.warning"):
                     dialog.ink.ok.click()
                 self.assertEqual(dialog.result(),0)
                 self.assertEqual(dialog.ink.marks,[mark])
-                with patch("editor.QFileDialog.getSaveFileName",side_effect=AssertionError):
+                with patch("fastcapture.editor.editor.QFileDialog.getSaveFileName",side_effect=AssertionError):
                     dialog.ink.actions["保存绘图"].trigger()
                 self.assertEqual(dialog.result(),1)
                 path=dialog.editor.path
@@ -177,7 +177,7 @@ class Workflows(unittest.TestCase):
             self.assertFalse(self.control.editors)
 
     def test_draw_objects_fill_erase_and_handles(self):
-        from drawing import DrawDialog,bucket_mark
+        from fastcapture.editor.drawing import DrawDialog,bucket_mark
         dialog=DrawDialog(self.image,[])
         dialog.show()
         self.qt.processEvents()
@@ -222,7 +222,7 @@ class Workflows(unittest.TestCase):
         dialog.reject()
 
     def test_scroll_sticky_header_and_footer(self):
-        from capture import match_scroll
+        from fastcapture.capture.capture import match_scroll
         frame = self.image.copy(0,0,300,150)
         samples=[]
         for offset in (0,33):
@@ -241,7 +241,7 @@ class Workflows(unittest.TestCase):
 
     def test_ocr_response_and_input(self):
         dlg = OcrDialog(self.image,None)
-        with patch("ocr.config",return_value=("","gemini-flash-latest","简体中文")):
+        with patch("fastcapture.integrations.ocr.config",return_value=("","gemini-flash-latest","简体中文")):
             dlg.run()
         self.assertTrue(dlg.go.isEnabled())
         class Response(QBuffer):
@@ -272,7 +272,7 @@ class Workflows(unittest.TestCase):
                 reply.setData(json.dumps({"candidates":[{"content":{"parts":[{"text":result}]}}]}).encode())
                 reply.open(QIODevice.OpenModeFlag.ReadOnly)
                 return reply
-        with patch("ocr.config",return_value=("unit-test-key","model-test","简体中文")),patch("ocr.QNetworkAccessManager",Network):
+        with patch("fastcapture.integrations.ocr.config",return_value=("unit-test-key","model-test","简体中文")),patch("fastcapture.integrations.ocr.QNetworkAccessManager",Network):
             for index,mode in enumerate(("ocr","translate"),1):
                 self.control.acquired(mode,(self.image,self.image.rect()))
                 self.qt.processEvents()
@@ -297,7 +297,7 @@ class Workflows(unittest.TestCase):
                 dlg.close()
 
     def test_shell_registration(self):
-        import windows
+        import fastcapture.integrations.windows as windows
         from unittest.mock import MagicMock
         writes = []
         class Key(str):
@@ -327,7 +327,7 @@ class Workflows(unittest.TestCase):
         self.assertFalse(any("UserChoice" in k for k,n,v in writes))
 
     def test_upgrade_shared_file_art(self):
-        import windows
+        import fastcapture.integrations.windows as windows
         exe = Path(sys.executable).resolve()
         command = f'"{exe}" "%1"'
         registry = {
@@ -355,7 +355,7 @@ class Workflows(unittest.TestCase):
             self.assertFalse(any(key.endswith(windows._THUMBNAIL) for key in registry))
 
     def test_restore_content_thumbnails(self):
-        import windows
+        import fastcapture.integrations.windows as windows
         from unittest.mock import MagicMock
         def path(name): return windows._SHARED_PROG + name + windows._THUMBNAIL
         registry={path(".png"):{"":windows.thumbnail_class(104).lower()},
@@ -384,9 +384,9 @@ class Workflows(unittest.TestCase):
 
     def test_smart_edit_new_tab_and_retry(self):
         from PySide6.QtCore import QObject,Signal,QTimer
-        from document import png
-        from smart_edit import ImageEditDialog
-        from gemini_settings import GeminiSettings,image_model
+        from fastcapture.documents.document import png
+        from fastcapture.integrations.smart_edit import ImageEditDialog
+        from fastcapture.integrations.gemini_settings import GeminiSettings,image_model
         src=self.control.edit(self.image,[dict(kind="rect",points=[[10,10],[40,40]],width=4,color="#ff0000")])
         before=png(src.rendered())
         output=QImage(32,18,QImage.Format_RGB32)
@@ -409,7 +409,7 @@ class Workflows(unittest.TestCase):
         from PySide6.QtWidgets import QLabel
         self.assertFalse(any("改图" in label.text() for label in model.findChildren(QLabel)))
         model.key.setText("test-key")
-        with patch("gemini_settings._session_key",""):
+        with patch("fastcapture.integrations.gemini_settings._session_key",""):
             model.accept()
             self.assertEqual(image_model(),"qa-image-model")
         def submit():
@@ -418,7 +418,7 @@ class Workflows(unittest.TestCase):
             dlg.submit.click()
             dlg.send()
             dlg.reply.finished.emit()
-        with patch("smart_edit.config",return_value=("test-key","unused","中文")),patch("smart_edit.QNetworkAccessManager",Network):
+        with patch("fastcapture.integrations.smart_edit.config",return_value=("test-key","unused","中文")),patch("fastcapture.integrations.smart_edit.QNetworkAccessManager",Network):
             QTimer.singleShot(10,submit)
             src.smart_edit()
             result=self.control.host.current()
@@ -446,7 +446,7 @@ class Workflows(unittest.TestCase):
             self.assertIsNone(dlg.reply)
 
     def test_menu_width_and_checked_background(self):
-        from main import STYLES
+        from fastcapture.app.application import STYLES
         from PySide6.QtWidgets import QMenu,QSystemTrayIcon
         m=QMenu()
         m.setStyleSheet(STYLES)
@@ -472,7 +472,7 @@ class Workflows(unittest.TestCase):
             popup.assert_called_once()
 
     def test_panel_menu_about_and_exit(self):
-        from main import STYLES
+        from fastcapture.app.application import STYLES
         from PySide6.QtWidgets import QMessageBox
         menu=self.control.tray_menu
         menu.setStyleSheet(STYLES)
@@ -525,7 +525,7 @@ class Workflows(unittest.TestCase):
             self.assertEqual((groups(cols),groups(rows)),(5,2) if vertical else (2,5))
 
     def test_drag_to_scale_panel(self):
-        from main import Panel
+        from fastcapture.app.application import Panel
         p=self.control.panel
         p.show()
         area=p.screen_for_panel().availableGeometry()
@@ -567,8 +567,8 @@ class Workflows(unittest.TestCase):
     def test_window_button_minimize_restore_and_close(self):
         from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QSystemTrayIcon,QMessageBox
-        from main import Panel
-        with patch("windows.Hotkeys"),patch.object(QApplication,"quit") as quit_app:
+        from fastcapture.app.application import Panel
+        with patch("fastcapture.integrations.windows.Hotkeys"),patch.object(QApplication,"quit") as quit_app:
             self.control.show_panel()
             panel=self.control.panel
             menu=panel.window_menu

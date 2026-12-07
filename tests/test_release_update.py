@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from release_version import ASSET, REPOSITORY, version_parts
-import release_update as updates
+from fastcapture.app.release_version import ASSET, REPOSITORY, version_parts
+import fastcapture.app.release_update as updates
 
 
 class ReleaseTests(unittest.TestCase):
@@ -85,7 +85,7 @@ class ReleaseTests(unittest.TestCase):
     def test_check_starts_only_after_browser_is_shown_once(self):
         from PySide6.QtGui import QImage
         from PySide6.QtWidgets import QApplication
-        from main import Controller
+        from fastcapture.app.application import Controller
         import sys
         image=QImage(40,30,QImage.Format_RGB32)
         with patch.object(sys,"frozen",True,create=True), patch.object(updates,"start_check") as check:

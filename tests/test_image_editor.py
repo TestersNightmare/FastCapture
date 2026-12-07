@@ -9,18 +9,18 @@ from PySide6.QtCore import Qt,QPoint,QRect,QRectF,QSettings,QPointF
 from PySide6.QtGui import QImage,QColor,QPainter,QPainterPath
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from main import Controller
-from selection import rectangle
-from document import save_file,load_file,flatten
-from drawing import DrawDialog
-from edit_clipboard import OBJECT,write_pixels
-import image_effects as fx
+from fastcapture.app.application import Controller
+from fastcapture.editor.selection import rectangle
+from fastcapture.documents.document import save_file,load_file,flatten
+from fastcapture.editor.drawing import DrawDialog
+from fastcapture.editor.edit_clipboard import OBJECT,write_pixels
+import fastcapture.editor.image_effects as fx
 
 class RegionGeometryTests(unittest.TestCase):
     def test_moving_a_contour_preserves_pixels_and_holes_until_copy(self):
         from types import SimpleNamespace
-        from drawing_layers import selection_layer,transform_layer
-        from document import region_path
+        from fastcapture.editor.drawing_layers import selection_layer,transform_layer
+        from fastcapture.documents.document import region_path
         from PySide6.QtGui import QTransform
         image=fx.surface(90,60,"transparent")
         with QPainter(image) as painter:
@@ -88,7 +88,7 @@ class EditorTests(unittest.TestCase):
         return act
 
     def test_default_image_pointer_and_selection_blur_preview(self):
-        from edit_dialogs import Parameters
+        from fastcapture.editor.edit_dialogs import Parameters
         ed=self.ed
         c=ed.canvas
         view=c.viewport()
@@ -244,7 +244,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(self.ed.rendered(),fx.rotate(self.image,15,"#00000000",False))
 
     def test_spotlight_canvas_preview_cancel_and_commit(self):
-        from edit_dialogs import Parameters
+        from fastcapture.editor.edit_dialogs import Parameters
         from PySide6.QtWidgets import QDialogButtonBox
         ed,c=self.ed,self.ed.canvas
         action=self.menu_action("特效","聚光灯…")
@@ -270,7 +270,7 @@ class EditorTests(unittest.TestCase):
             self.assertFalse(ed.undo_stack)
             snapshots.append(shown)
             return len(snapshots)==2
-        with patch.object(Parameters,"exec",adjust),patch("editor_commands.QMessageBox.warning") as warnings:
+        with patch.object(Parameters,"exec",adjust),patch("fastcapture.editor.editor_commands.QMessageBox.warning") as warnings:
             action.trigger()
             self.assertEqual(c.item.pixmap().toImage().convertToFormat(fx.ARGB),before)
             action.trigger()
@@ -279,7 +279,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(len(ed.undo_stack),1)
 
     def test_resized_preview_restores_canvas_geometry_on_cancel(self):
-        from edit_dialogs import ResizeDialog
+        from fastcapture.editor.edit_dialogs import ResizeDialog
         c=self.ed.canvas
         geometry=c.sceneRect()
         transform=c.transform()
@@ -296,8 +296,8 @@ class EditorTests(unittest.TestCase):
         self.assertFalse(self.ed.undo_stack)
 
     def test_pdf_rotate_and_resize_controls(self):
-        from edit_dialogs import ResizeDialog
-        from viewer import EditingWindow
+        from fastcapture.editor.edit_dialogs import ResizeDialog
+        from fastcapture.viewer.viewer import EditingWindow
         from PySide6.QtWidgets import QMenu
         dialog=EditingWindow(self.ed)
         self.addCleanup(dialog.close)
@@ -335,7 +335,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual((ed.image.width(),ed.image.height()),(26,19))
 
     def test_menu_effects_colors_geometry_and_numeric_controls(self):
-        from edit_dialogs import Parameters
+        from fastcapture.editor.edit_dialogs import Parameters
         from PySide6.QtWidgets import QSlider
         ed=self.ed
         def confirm(dialog):
@@ -356,7 +356,7 @@ class EditorTests(unittest.TestCase):
                 ("颜色",(),["调整颜色…","调整光照…"]),
                 ("颜色",("减少颜色",),[f"{n} 色" for n in (2,4,8,16,32,64,128,256)]),
                 ("编辑",(),["旋转 180°","顺时针旋转","逆时针旋转","水平翻转","垂直翻转","任意角度旋转…","背景色转透明…","添加题注…","添加日期时间戳…"])]
-        with patch.object(Parameters,"exec",confirm),patch("editor_commands.QMessageBox.warning") as warning:
+        with patch.object(Parameters,"exec",confirm),patch("fastcapture.editor.editor_commands.QMessageBox.warning") as warning:
             for section,path,names in groups:
                 for name in names:
                     with self.subTest(section=section,item=name):
@@ -377,8 +377,8 @@ class EditorTests(unittest.TestCase):
         import struct
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QImage, QImageReader
-        from ico_codec import write_icon
-        from ico_export import IconSizeDialog
+        from fastcapture.documents.ico_codec import write_icon
+        from fastcapture.documents.ico_export import IconSizeDialog
         from PySide6.QtWidgets import QFileDialog,QToolButton,QDialog
         source=Path(self.tmp.name)/"icon.source.PNG"
         image=QImage(80,40,QImage.Format_ARGB32)
@@ -420,7 +420,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(),before)
 
     def test_ico_from_other_tab_and_cancel(self):
-        from ico_export import export_png_icon,IconSizeDialog
+        from fastcapture.documents.ico_export import export_png_icon,IconSizeDialog
         from PySide6.QtWidgets import QFileDialog,QDialog
         parent=Path(self.tmp.name)
         target=parent/"external.png"
@@ -473,7 +473,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(ed.canvas.transform().m11(),1)
 
     def test_capture_settings_help_and_external_menu_routes(self):
-        from edit_dialogs import Parameters
+        from fastcapture.editor.edit_dialogs import Parameters
         # Exercise the real actions while substituting only external destinations.
         cases=["活动窗口","窗口截图","矩形区域","手绘区域","全屏","滚动窗口","固定区域","截图识字","上次区域"]
         with patch.object(self.control,"capture_from_editor") as capture:
@@ -486,19 +486,19 @@ class EditorTests(unittest.TestCase):
         with patch.object(Parameters,"exec",set_delay):
             self.menu_action("捕捉","延时秒数…").trigger()
         self.assertEqual(self.control.delay,7)
-        with patch("gemini_settings.GeminiSettings.exec",return_value=0) as settings:
+        with patch("fastcapture.integrations.gemini_settings.GeminiSettings.exec",return_value=0) as settings:
             self.menu_action("工具","Gemini 设置…").trigger()
             settings.assert_called_once()
-        with patch("main.QMessageBox.information") as help_box:
+        with patch("fastcapture.app.application.QMessageBox.information") as help_box:
             next(a for a in self.control.tray_menu.actions() if a.text()=="编辑器操作说明").trigger()
             help_box.assert_called_once()
-        with patch("integration.send_to") as destination:
+        with patch("fastcapture.integrations.integration.send_to") as destination:
             # Editor construction binds the destination callback to each menu action.
             self.ed=self.control.edit(self.image)
             for name in ["Word","Excel","PowerPoint","OneNote","Outlook","外部编辑器"]:
                 self.menu_action("工具","发送到 "+name+"…").trigger()
                 destination.assert_called_with(self.ed,self.ed.rendered(),name)
-        with patch("editor.PrintDialog.exec",return_value=1),patch("editor.paint_pages") as print_job:
+        with patch("fastcapture.editor.editor.PrintDialog.exec",return_value=1),patch("fastcapture.editor.editor.paint_pages") as print_job:
             self.menu_action("工具","打印…").trigger()
             self.assertEqual(print_job.call_args.args[1],[self.ed.rendered()])
 
@@ -555,7 +555,7 @@ class EditorTests(unittest.TestCase):
 
     def test_cut_preserves_selected_pixels_if_clipboard_rejects_write(self):
         self.ed.canvas.set_mask(rectangle(QRect(10,10,40,30)))
-        with patch("editor_commands.write_pixels",return_value=False):
+        with patch("fastcapture.editor.editor_commands.write_pixels",return_value=False):
             self.menu_action("编辑","剪切").trigger()
         self.assertEqual(self.ed.image,self.image)
         self.assertFalse(self.ed.undo_stack)

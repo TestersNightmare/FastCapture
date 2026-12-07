@@ -34,6 +34,8 @@
 <details>
 <summary>Build and publish from source</summary>
 
+To run from source, use `py -3.12 main.py` from the repository root. Application modules live in `fastcapture/`, native image and Windows components in `native/`, build scripts in `scripts/`, and regression tests in `tests/`.
+
 Run [package.cmd](package.cmd) in a configured Windows build environment to create the distribution. For releases, use a tag matching [VERSION](VERSION) and keep the installer filename exactly `FastCapture-Setup-x64.exe` so the updater can find it. The viewer checks for updates in the background and downloads new versions. Once a download is ready, FastCapture prompts you to install it on the next launch.
 
 </details>

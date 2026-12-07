@@ -24,11 +24,11 @@ try {
         py -3.12 -m pip install --upgrade --target $tools PySide6==6.10.0 PyInstaller==6.19.0
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare the Python build dependencies." }
     }
-    py -3.12 release_version.py build\windows-version.txt
+    py -3.12 -m fastcapture.app.release_version build\windows-version.txt
     if ($LASTEXITCODE -ne 0) { throw "Invalid VERSION or Windows version resource." }
     # Bundle the same native pixel kernels used by the source editor.
-    & (Join-Path $PSScriptRoot 'build-pixels.ps1')
-    py -3.12 build_craft_tools.py
+    & (Join-Path $PSScriptRoot 'scripts/build-pixels.ps1')
+    py -3.12 -m scripts.build_craft_tools
     if ($LASTEXITCODE -ne 0) { throw "PhotoCraft kernel build failed" }
     $encoder = (Resolve-Path -LiteralPath $Ffmpeg).Path
     $license = (Resolve-Path -LiteralPath $FfmpegLicense).Path
@@ -45,7 +45,7 @@ try {
     # Produce the publishable installer even if the developer's portable copy is currently open.
     & $InnoCompiler /Q FastCapture.iss
     if ($LASTEXITCODE -ne 0) { throw "Release installer packaging failed." }
-    & $pythonExe build\install_portable.py $InstallPath
+    & $pythonExe scripts\install_portable.py $InstallPath
     if ($LASTEXITCODE -ne 0) { throw "Could not refresh portable files. The installer is in release." }
     Write-Output (Resolve-Path 'release\FastCapture-Setup-x64.exe').Path
     Write-Output (Resolve-Path (Join-Path $InstallPath 'FastCapture.exe')).Path

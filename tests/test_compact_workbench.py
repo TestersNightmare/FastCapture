@@ -6,10 +6,10 @@ from PySide6.QtCore import Qt,QPointF,QRectF
 from PySide6.QtGui import QColor,QImage,QPainterPath
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from main import Controller
-from viewer import EditingWindow
-from document import flatten
-from compact_workbench import SLOTS
+from fastcapture.app.application import Controller
+from fastcapture.viewer.viewer import EditingWindow
+from fastcapture.documents.document import flatten
+from fastcapture.editor.compact_workbench import SLOTS
 
 
 class CompactWorkbenchTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.b=self.win.workbench
         self.d=self.win.ink
         self.addCleanup(self.win.reject)
-        errors=patch("compact_workbench.QMessageBox.warning",side_effect=lambda w,title,msg: self.fail(title+" "+msg))
+        errors=patch("fastcapture.editor.compact_workbench.QMessageBox.warning",side_effect=lambda w,title,msg: self.fail(title+" "+msg))
         errors.start()
         self.addCleanup(errors.stop)
 
@@ -133,8 +133,8 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertFalse(any("任意角度" in label for _,label in b.families["adjust"]))
 
     def test_grouped_tool_parameters_at_two_widths(self):
-        from compact_workbench import NATIVE_NAMES, ZOOMS
-        from draw_styles import FIELDS
+        from fastcapture.editor.compact_workbench import NATIVE_NAMES, ZOOMS
+        from fastcapture.editor.draw_styles import FIELDS
         b,d=self.b,self.d
         bar=b.parameters
         # Every declared annotation parameter has a reachable field, even when it is conditional.
@@ -185,7 +185,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.choose("arrow")
         bar.select_page(0)
         self.app.processEvents()
-        from ui_theme import apply_theme
+        from fastcapture.ui.ui_theme import apply_theme
         for theme in ("dark","light"):
             apply_theme(self.app,theme)
             self.app.processEvents()
@@ -197,9 +197,9 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertTrue(b.option_row.grab().save(str(Path("build/editor-arrow-parameters.png").resolve())))
 
     def test_shape_faces_and_typography_grid(self):
-        from compact_workbench import PRESETS, RailGrip
-        from option_widgets import PARAMETER_CELL
-        from draw_styles import BADGE_FONT_SIZES
+        from fastcapture.editor.compact_workbench import PRESETS, RailGrip
+        from fastcapture.ui.option_widgets import PARAMETER_CELL
+        from fastcapture.editor.draw_styles import BADGE_FONT_SIZES
         b,d=self.b,self.d
         self.assertEqual(b.options.height(),self.win._fc_title.height())
         self.assertEqual(b.parameters.height(),PARAMETER_CELL)
@@ -242,9 +242,9 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertTrue(b.options.grab().save(str(Path("build/editor-number-grid.png").resolve())))
 
     def test_left_variant_strip_and_number_cell_edges(self):
-        from compact_workbench import NATIVE_NAMES, PRESETS
-        from option_widgets import PARAMETER_CELL
-        from ui_theme import apply_theme
+        from fastcapture.editor.compact_workbench import NATIVE_NAMES, PRESETS
+        from fastcapture.ui.option_widgets import PARAMETER_CELL
+        from fastcapture.ui.ui_theme import apply_theme
         b,d=self.b,self.d
         for family,entries in b.families.items():
             self.assertIsNone(b.buttons[family].menu())
@@ -408,8 +408,8 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(d.canvas.color,original)
 
     def test_native_glyph_and_parameter_ink(self):
-        from icons import EDITOR_ART,editor_icon,icon
-        from ui_theme import apply_theme
+        from fastcapture.ui.icons import EDITOR_ART,editor_icon,icon
+        from fastcapture.ui.ui_theme import apply_theme
         for theme in ("dark","light"):
             apply_theme(self.app,theme)
             expected=self.app.palette().link().color().name()
@@ -425,8 +425,8 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(button.iconSize().width(),self.win._fc_title.height()-1)
 
     def test_editor_single_dividers_and_shared_accent(self):
-        from icons import icon
-        from ui_theme import apply_theme
+        from fastcapture.ui.icons import icon
+        from fastcapture.ui.ui_theme import apply_theme
         b=self.b
         fill,opacity=b.values["fill"],b.values["opacity"]
         self.assertEqual(fill.width(),opacity.width())
@@ -487,10 +487,10 @@ class CompactWorkbenchTests(unittest.TestCase):
             shot.fill(QColor(color))
             # Deliver the scheduled capture deterministically, using only a synthetic left-screen tile.
             bounds=QRect(screen.geometry().topLeft(),shot.size())
-            with patch("main.QTimer.singleShot") as schedule:
+            with patch("fastcapture.app.application.QTimer.singleShot") as schedule:
                 control.command("screen")
                 self.assertTrue(control.busy)
-            with patch("main.desktop",return_value=(shot,bounds,[(screen,bounds,shot)])):
+            with patch("fastcapture.app.application.desktop",return_value=(shot,bounds,[(screen,bounds,shot)])):
                 schedule.call_args.args[-1]()
             self.app.processEvents()
             self.assertTrue(control.panel.isVisible())
@@ -530,7 +530,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         editor.workbench.tabs.setCurrentIndex(0)
         self.assertEqual(editor.ink.marks,[original_mark])
         from PySide6.QtWidgets import QMessageBox
-        with patch("compact_workbench.QMessageBox.question",return_value=QMessageBox.Discard):
+        with patch("fastcapture.editor.compact_workbench.QMessageBox.question",return_value=QMessageBox.Discard):
             editor.accept()
         self.assertEqual(browser.marks,[original_mark])
         control.panel.hide()
@@ -538,10 +538,10 @@ class CompactWorkbenchTests(unittest.TestCase):
 
     def test_capture_project_save_as_keeps_dotted_seconds(self):
         from datetime import datetime
-        from document import PROJECT
+        from fastcapture.documents.document import PROJECT
         editor=self.win.editor
         editor.suggested_name=None
-        with patch("document.datetime") as clock, patch("editor.QFileDialog.getSaveFileName",return_value=("","")) as choose:
+        with patch("fastcapture.documents.document.datetime") as clock, patch("fastcapture.editor.editor.QFileDialog.getSaveFileName",return_value=("","")) as choose:
             clock.now.return_value=datetime(2026,12,7,14,16,53)
             self.assertFalse(editor.save(as_new=True,project=True))
         self.assertEqual(Path(choose.call_args.args[2]).name,"2026.12.07_14.16.53"+PROJECT)
@@ -560,10 +560,10 @@ class CompactWorkbenchTests(unittest.TestCase):
         control.set_destination("外部编辑器")
         with TemporaryDirectory() as folder:
             QSettings().setValue("files/directory",folder)
-            with patch("document.datetime") as clock,patch("main.desktop",return_value=(self.image,bounds,[(screen,bounds,self.image)])),patch("integration.send_to") as external:
+            with patch("fastcapture.documents.document.datetime") as clock,patch("fastcapture.app.application.desktop",return_value=(self.image,bounds,[(screen,bounds,self.image)])),patch("fastcapture.integrations.integration.send_to") as external:
                 clock.now.return_value=datetime(2026,12,7,12,34,56)
                 for _ in range(2):
-                    with patch("main.QTimer.singleShot") as schedule:button.click()
+                    with patch("fastcapture.app.application.QTimer.singleShot") as schedule:button.click()
                     schedule.call_args.args[-1]()
                     self.app.processEvents()
                 external.assert_not_called()
@@ -625,7 +625,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(self.d.marks,[mark])
         with TemporaryDirectory() as folder:
             control.host.settings.setValue("files/directory",folder)
-            with patch("editor.QFileDialog.getSaveFileName",side_effect=AssertionError):
+            with patch("fastcapture.editor.editor.QFileDialog.getSaveFileName",side_effect=AssertionError):
                 self.assertTrue(v.save())
             path=v.path
             self.assertEqual(path.parent,Path(folder))
@@ -814,7 +814,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(b.craft.tool,"Pencil")
 
     def test_native_press_release_and_retouch_modifiers(self):
-        import craft_pixels
+        import fastcapture.editor.craft_pixels as craft_pixels
         canvas=self.d.canvas
         self.choose("MagicWand")
         at=canvas.mapFromScene(QPointF(40,42))
@@ -830,13 +830,13 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertNotEqual(self.d.base,previous)
         for original,inverse in (("Burn","Dodge"),("Dodge","Burn"),("Blur","Sharpen"),("Sharpen","Blur")):
             self.choose(original)
-            with patch("craft_pixels.retouch",wraps=craft_pixels.retouch) as fn:
+            with patch("fastcapture.editor.craft_pixels.retouch",wraps=craft_pixels.retouch) as fn:
                 self.gesture([(50,52),(60,57)],Qt.AltModifier)
-                from craft_canvas import EFFECTS
+                from fastcapture.editor.craft_canvas import EFFECTS
                 self.assertEqual(fn.call_args.args[1],EFFECTS.index(inverse))
             self.assertEqual(self.b.craft.tool,original)
         self.choose("CloneStamp")
-        with patch("craft_canvas.QMessageBox.information") as alert:
+        with patch("fastcapture.editor.craft_canvas.QMessageBox.information") as alert:
             self.gesture([(30,45)])
             alert.assert_called_once()
         self.gesture([(30,45)],Qt.AltModifier)
@@ -853,7 +853,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         first.addRect(20,30,30,30)
         second=first.translated(80,0)
         self.choose("QuickSelection")
-        with patch("craft_pixels.selection",side_effect=[first,second,first]):
+        with patch("fastcapture.editor.craft_pixels.selection",side_effect=[first,second,first]):
             self.gesture([(30,40)])
             self.gesture([(110,40)])
             self.assertEqual(d.canvas.mask,first.united(second))
@@ -865,11 +865,11 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.gesture([(95,65)],Qt.ShiftModifier)
         self.assertEqual(d.base.pixelColor(65,45),QColor(d.canvas.color))
         self.choose("Smudge")
-        import craft_pixels
+        import fastcapture.editor.craft_pixels as craft_pixels
         for strength,setting,uses_foreground in ((50,False,False),(100,False,True),(100,True,False)):
             b.craft.fields["strength"][1].setValue(strength)
             b.craft.fields["finger"][1].setChecked(setting)
-            with patch("craft_pixels.smudge",wraps=craft_pixels.smudge) as fn:
+            with patch("fastcapture.editor.craft_pixels.smudge",wraps=craft_pixels.smudge) as fn:
                 self.gesture([(75,30),(100,30)],Qt.AltModifier)
                 self.assertEqual(fn.call_args.args[-1] is not None,uses_foreground)
                 self.assertEqual(b.craft.option("finger"),setting)
@@ -949,9 +949,9 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.app.processEvents()
 
     def test_shape_arc_and_arrow_handles(self):
-        from canvas import rotation_handles,handle_box
-        from document import checked_mark
-        from draw_styles import line_path
+        from fastcapture.editor.canvas import rotation_handles,handle_box
+        from fastcapture.documents.document import checked_mark
+        from fastcapture.editor.draw_styles import line_path
         b,d=self.b,self.d
         self.assertNotIn("rounded",[key for key,_ in b.families["rect"]])
         self.assertNotIn("solid_rounded",[key for key,_ in b.families["solid_rect"]])
@@ -997,7 +997,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertNotEqual(old,flatten(d.base,d.marks))
 
     def test_click_to_close_irregular_polygons(self):
-        from canvas import object_outline
+        from fastcapture.editor.canvas import object_outline
         b,d=self.b,self.d
         points=[(50,50),(152,50),(96,81),(144,124),(50,124)]
         for tool,filled in (("polygon",False),("solid_polygon",True)):
@@ -1030,7 +1030,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(len(d.marks[-1]["points"]),len(points))
 
     def test_arrow_heads_taper_with_thick_strokes(self):
-        from compact_workbench import PRESETS
+        from fastcapture.editor.compact_workbench import PRESETS
         for label,tool,props in PRESETS["arrow"]:
             mark=dict(kind=tool,points=[[45,100],[245,100]],color="#a02020",width=16,text="",
                       fill="#a02020",line_start="无",line_end="无")
@@ -1048,7 +1048,7 @@ class CompactWorkbenchTests(unittest.TestCase):
 
     def test_editor_caption_minimizes_and_restores_same_document(self):
         from PySide6.QtWidgets import QToolButton
-        from i18n import tr
+        from fastcapture.ui.i18n import tr
         caption=self.win._fc_title
         minimize=next(b for b in caption.findChildren(QToolButton) if b.accessibleName()==tr("最小化"))
         self.assertEqual(minimize.size(),caption.maximize.size())
@@ -1064,7 +1064,7 @@ class CompactWorkbenchTests(unittest.TestCase):
 
     def test_menu_and_dialog_caption_grid(self):
         from PySide6.QtWidgets import QColorDialog,QInputDialog,QMenu,QToolButton
-        from window_chrome import BROWSER_TITLE_HEIGHT
+        from fastcapture.ui.window_chrome import BROWSER_TITLE_HEIGHT
         expected=self.win._fc_title.height()
         self.assertEqual(expected,BROWSER_TITLE_HEIGHT)
         for dialog in (QColorDialog(self.win),QInputDialog(self.win)):
@@ -1084,7 +1084,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertGreater(menu.actionGeometry(item).top(),menu._fc_menu_title.geometry().bottom())
 
     def test_rotating_native_mask_and_crop(self):
-        from canvas import rotation_handles
+        from fastcapture.editor.canvas import rotation_handles
         b,d=self.b,self.d
         self.choose("RectMarquee")
         self.gesture([(60,70),(140,110)])
@@ -1113,7 +1113,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertEqual(d.base,self.image)
 
     def test_number_sizes_and_border(self):
-        from document import natural_bounds
+        from fastcapture.documents.document import natural_bounds
         self.choose("number")
         sizes=[]
         for size in ("小","中","大"):
@@ -1121,7 +1121,7 @@ class CompactWorkbenchTests(unittest.TestCase):
             self.gesture([(100,70)])
             mark=self.d.marks[-1]
             self.assertEqual(mark["border_color"],"#d93630")
-            from document import checked_mark,font_for
+            from fastcapture.documents.document import checked_mark,font_for
             pixels={"小":5,"中":8,"大":12}[size]
             self.assertEqual(font_for(checked_mark(mark)).pixelSize(),pixels)
             self.assertEqual(self.d.font_size.value(),pixels)
@@ -1181,7 +1181,7 @@ class CompactWorkbenchTests(unittest.TestCase):
         self.assertAlmostEqual(self.d.base.height(),90,delta=2)
 
     def test_source_gradient_smudge_and_feather(self):
-        import craft_pixels
+        import fastcapture.editor.craft_pixels as craft_pixels
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QPainter
         size=QSize(100,60)

@@ -34,6 +34,8 @@
 <details>
 <summary>从源码打包与发布</summary>
 
+从源码启动可在项目根目录运行 `py -3.12 main.py`。应用代码按功能放在 `fastcapture/`，原生图像和 Windows 组件在 `native/`，打包脚本在 `scripts/`，回归用例在 `tests/`。
+
 在 Windows 构建环境中运行 [package.cmd](package.cmd) 即可一键打包。发布时使用与 [VERSION](VERSION) 对应的版本标签，并保留安装包名 `FastCapture-Setup-x64.exe`（区分大小写），以便应用识别更新。图片浏览器启动后会在后台检查并下载新版本，下载完成后于下次启动时提示安装。
 
 </details>

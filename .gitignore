@@ -22,28 +22,8 @@ venv/
 Thumbs.db
 Desktop.ini
 
-# build/ mixes maintained scripts with generated files and one-off probes.
-/build/*
-!/build/qa_browser_light.py
-!/build/qa_caption_grid.py
-!/build/qa_compact_native_window.py
-!/build/qa_custom_frame.py
-!/build/qa_draw_palette.py
-!/build/qa_draw_properties.py
-!/build/qa_drawing_layers.py
-!/build/qa_editor_caption.py
-!/build/qa_file_dialog_grid.py
-!/build/qa_left_suite.py
-!/build/qa_native_drags.py
-!/build/qa_opaque_edges.py
-!/build/qa_parameter_panels.py
-!/build/qa_popup_pin.py
-!/build/qa_save_question.py
-!/build/qa_viewer_edit.py
-!/build/qa_viewer_forward.py
-!/build/run_left_checks.py
-!/build/assemble_format_release.py
-!/build/install_portable.py
+# Local build tools, test outputs and intermediate packages.
+/build/
 
 # Local builds, archives and native compiler output.
 /dist/
