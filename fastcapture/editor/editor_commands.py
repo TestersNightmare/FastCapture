@@ -93,7 +93,7 @@ class EditorCommands(FileCommands):
             ed.tool_actions.addAction(act)
             ed.tools[kind] = act
         select.addSeparator()
-        add(select,"全选",lambda:c.set_mask(rectangle(c.sceneRect())),"Ctrl+A")
+        add(select,"全选",c.select_all,"Ctrl+A")
         add(select,"取消选区",c.set_mask,"Ctrl+D",True)
         add(select,"反选",lambda:c.set_mask(rectangle(c.sceneRect()).subtracted(c.mask)),"Ctrl+Shift+I",True)
         add(select,"设置选区位置和尺寸…",self.selection_size)

@@ -1,16 +1,7 @@
 """Shared version for Qt, Windows file properties, the installer and GitHub releases."""
 from fastcapture.paths import RESOURCE_ROOT
+from fastcapture.app.versioning import version_parts
 from pathlib import Path
-import re
-
-
-def version_parts(tag):
-    if not isinstance(tag, str) or not re.fullmatch(r"v?(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}", tag):
-        raise ValueError(f"Invalid release version: {tag!r}")
-    parts = tuple(map(int, tag.removeprefix("v").split(".")))
-    if max(parts) > 65535:
-        raise ValueError(f"Version exceeds Windows file version range: {tag}")
-    return parts
 
 
 VERSION = (RESOURCE_ROOT / "VERSION").read_text("ascii").strip()

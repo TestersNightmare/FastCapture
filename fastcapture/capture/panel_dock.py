@@ -6,6 +6,7 @@ from PySide6.QtGui import QActionGroup,QCursor,QRegion,QPainter
 from PySide6.QtWidgets import QApplication,QBoxLayout,QMenu,QWidget
 
 EDGES=("left","right","top","bottom")
+CONTROL_STRIP_WIDTH=14
 
 def edge_position(pos,size,area,edge=""):
     x=max(area.left(),min(pos.x(),area.right()-size.width()+1))
@@ -27,24 +28,30 @@ class PanelScaleGrip(QWidget):
         super().__init__(panel)
         self.panel=panel
         self.anchor=None
-        self.setFixedSize(14,14)
         self.setAccessibleName(tr("缩放截图工具条"))
         self.setToolTip(tr("拖动缩放截图工具条"))
 
     def paintEvent(self,event):
+        # Enlarge the triangular mark as space permits without clipping the outer dots.
+        side=min(self.width(),self.height())
+        dot=3 if side>=13 else 2 if side>=8 else 1
+        step=dot+1
+        left=(self.width()-2*step-dot)//2
+        top=(self.height()-2*step-dot)//2
         with QPainter(self) as p:
             for row in range(3):
                 for col in range(3-row):
-                    x=2+col*3 if self.panel.edge=="right" else self.width()-4-col*3
-                    y=2+row*3 if self.panel.edge=="bottom" else self.height()-4-row*3
-                    p.fillRect(x,y,2,2,self.palette().link())
+                    x=left+(col if self.panel.edge=="right" else 2-col)*step
+                    y=top+(row if self.panel.edge=="bottom" else 2-row)*step
+                    p.fillRect(x,y,dot,dot,self.palette().link())
 
     def mousePressEvent(self,event):
         if event.button()!=Qt.LeftButton:return
         self.panel.reveal()
         self.anchor=event.globalPosition().toPoint()
         self.original=self.panel.geometry()
-        self.start_size=self.panel.window_button.width()
+        # The compact window action no longer measures a tool cell.
+        self.start_size=self.panel.buttons[0].width()
         self.cross_axis=None
         self.grabMouse()
 
@@ -60,7 +67,7 @@ class PanelScaleGrip(QWidget):
             self.cross_axis=abs(across)>abs(along)
         change=across if self.cross_axis else round(along/len(p.buttons))
         side=min(p.maximum_cell(),max(18,self.start_size+change))
-        if side==p.window_button.width():return
+        if side==p.buttons[0].width():return
         p.cell_size=side
         p.apply_direction()
         pos=self.original.topLeft()
@@ -127,29 +134,36 @@ class DockablePanel(QWidget):
 
     def maximum_cell(self):
         length=self.last_area.height() if self.vertical else self.last_area.width()
-        # The moving and resizing grips each reserve 14 pixels, plus two outer frame pixels.
-        return max(1,min(72,(length-30)//len(self.buttons)))
+        # Reserve one shared control strip and the two frame pixels.
+        return max(1,min(72,(length-CONTROL_STRIP_WIDTH-2)//len(self.buttons)))
 
     def apply_direction(self):
         direction=QBoxLayout.Direction.TopToBottom if self.vertical else QBoxLayout.Direction.LeftToRight
-        # Rotate the grip's hit area along with its two rows of dots.
         side=min(self.cell_size,self.maximum_cell())
         glyph=max(1,round(side*26/33))
         for button in self.buttons:
             button.setFixedSize(side,side)
             button.setIconSize(QSize(glyph,glyph))
-        grip_size=(min(24,side),14) if self.vertical else (14,min(24,side))
-        self.grip.setFixedSize(*grip_size)
+        # Split the full cross-axis into thirds, absorbing pixel rounding in the middle.
+        self.controls.layout().setDirection(QBoxLayout.LeftToRight if self.vertical else QBoxLayout.TopToBottom)
+        third=round(side/3)
+        def strip_size(length):
+            return QSize(length,CONTROL_STRIP_WIDTH) if self.vertical else QSize(CONTROL_STRIP_WIDTH,length)
+        self.controls.setFixedSize(strip_size(side))
+        self.window_button.setFixedSize(strip_size(third))
+        # Keep the window icon inside the narrower strip in either orientation.
+        icon_side=min(CONTROL_STRIP_WIDTH,third)
+        self.window_button.setIconSize(QSize(icon_side,icon_side))
+        self.grip.setFixedSize(strip_size(side-2*third))
+        self.scale_grip.setFixedSize(strip_size(third))
         box=self.layout()
         box.setDirection(direction)
-        # Put the resize target on the accessible end when the other end touches the monitor edge.
+        # Keep the whole strip at the free end so the resize grip can move in both directions.
         leading=self.edge==("bottom" if self.vertical else "right")
         index=0 if leading else box.count()-1
-        align=(Qt.AlignLeft if self.edge=="right" else Qt.AlignRight) if self.vertical else (Qt.AlignTop if self.edge=="bottom" else Qt.AlignBottom)
-        if box.indexOf(self.scale_grip)!=index:
-            box.removeWidget(self.scale_grip)
-            box.insertWidget(index,self.scale_grip)
-        box.setAlignment(self.scale_grip,align)
+        if box.indexOf(self.controls)!=index:
+            box.removeWidget(self.controls)
+            box.insertWidget(index,self.controls)
         self.scale_grip.setCursor(Qt.SizeBDiagCursor if self.edge in ("right","bottom") else Qt.SizeFDiagCursor)
         self.scale_grip.update()
         box.invalidate()

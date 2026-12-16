@@ -788,6 +788,7 @@ class DrawDialog(QDialog):
                 action.triggered.connect(invoke)
             self.actions[title]=action
         for title,key,glyph,fn in [
+            ("全选","Ctrl+A","region",self.canvas.select_all),
             ("复制整图","","copy",lambda:self.draw_output("复制整图")),
             ("保存绘图","Ctrl+S","save",lambda:self.draw_output("保存图像")),
             ("线条颜色…","","bucket",lambda:self.focus_property(True)),

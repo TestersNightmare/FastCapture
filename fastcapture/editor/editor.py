@@ -33,7 +33,7 @@ def action(parent,menu,label,callback,key=None,glyph=None):
         # Shared adjustment buttons must commit pending ink and target the currently displayed selection.
         if parent.session and getattr(parent.session,"ink",None) is not None:
             ink=parent.session.ink
-            if parent.session.stack.currentWidget() is ink and label in ("撤销","重做","剪切","复制","粘贴","原位粘贴"):
+            if parent.session.stack.currentWidget() is ink and label in ("全选","撤销","重做","剪切","复制","粘贴","原位粘贴"):
                 ink.actions[label].trigger()
                 return
             parent.session.switch(0)

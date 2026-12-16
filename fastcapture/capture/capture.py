@@ -263,8 +263,6 @@ class Selection(QObject):
                 return
             target,b=windows.scroll_viewport(root,self.pos)
             target_info=(root,target,QPoint(self.pos))
-        if self.mode=="manualscroll" and max(b.width(),b.height())<=5:
-            b = windows.client_bounds(windows.window_under(self.pos,True))
         if self.mode in ("pick", "magnify"):
             b = QRect(self.pos.x(), self.pos.y(), 1, 1) if self.mode == "pick" else QRect(self.pos.x()-40, self.pos.y()-40, 81, 81)
         b = b.intersected(self.area)
@@ -333,7 +331,6 @@ class Overlay(QWidget):
             hint = {"window":"移动合并控件 · 菜单栏或标题栏选整窗 · 单击确认", "pin":"框选区域 · 松开贴到桌面", "pick":"点击取色", "magnify":"点击放大此处",
                     "fixed":"点击放置固定区域", "ratio":tr("按 {ratio} 拖动框选").format(ratio=f"{s.fixed_size[0]}∶{s.fixed_size[1]}"),
                     "free":"按住鼠标勾选轮廓", "scroll":"单击要滚动的窗口 · 到底自动完成",
-                    "manualscroll":"选区内向下滚动，停顿 4 秒或按 Esc 完成",
                     "ocr":"框选文字 · 松开后识别原文", "translate":"框选文字 · 松开后翻译"}.get(s.mode,"拖动选择区域")
             text = tr(hint) + "   ·   " + tr("Esc 取消")
             if b.isValid(): text += f"    {b.width()} × {b.height()} px"
@@ -437,13 +434,146 @@ def match_scroll(previous,current):
     match=scroll_alignment(previous,current)
     return match[:2] if match is not None else None
 
+
+def _scroll_unchanged(previous,current):
+    """Recognize a stationary page even when separate badges keep repainting."""
+    if previous.size() != current.size():
+        return False
+    a,b = _rows(previous),_rows(current)
+    if not a or not a[0]:
+        return False
+    max_width,max_height = max(8,len(a[0])*0.15),max(8,len(a)*0.15)
+    left,right,top,bottom = len(a[0]),-1,len(a),-1
+    changed = 0
+    stable_rows = []
+    for y,(old,new) in enumerate(zip(a,b)):
+        if old == new:
+            if max(old)-min(old) >= 32:
+                stable_rows.append(y)
+            continue
+        for x,(before,after) in enumerate(zip(old,new)):
+            if abs(before-after) <= 12:
+                continue
+            left,right,top,bottom = min(left,x),max(right,x),min(top,y),max(bottom,y)
+            changed += 1
+            if changed > len(a)*len(a[0])*.025:
+                return False
+    if right-left+1 <= max_width and bottom-top+1 <= max_height:
+        return True
+    # Dispersed changes need positive evidence that the body stayed in place.
+    return (len(stable_rows) >= max(16, len(a)//5) and
+            stable_rows[-1] - stable_rows[0] >= len(a)//2)
+
+
+def _scroll_panel(image,anchor):
+    """Find a content panel between persistent background changes near the click."""
+    from collections import Counter
+    width,height = image.width(),image.height()
+    if height < 64 or not 0 <= anchor < width:
+        return None
+    gray = image.convertToFormat(QImage.Format.Format_Grayscale8)
+    data,stride = bytes(gray.constBits()),gray.bytesPerLine()
+    rows = range(height//4,height-8,max(4,height//90))
+    colors = [Counter(data[y*stride+x] for y in rows).most_common(1)[0]
+              for x in range(width)]
+    color,count = colors[anchor]
+    if count < len(rows)*0.45:
+        return None
+    def boundary(direction):
+        run = 0
+        x = anchor
+        while 0 <= x < width:
+            run = run+1 if abs(colors[x][0]-color)>6 else 0
+            if run >= 5:
+                return x+run if direction < 0 else x-run+1
+            x += direction
+        return None
+    left,right = boundary(-1),boundary(1)
+    if left is None or right is None or right-left < 160:
+        return None
+    return left,right
+
+
+def _strip_alignment(previous, current):
+    """Verify a common vertical movement across independently repainted page strips."""
+    from collections import Counter, defaultdict
+    h = previous.height()
+    if h < 64 or previous.width() < 120 or previous.size() != current.size():
+        return None
+    old, new = _rows(previous), _rows(current)
+    # A sidebar, sticky button or animated image can invalidate every full scanline.
+    # Ignore flat and repeated signatures, and never vote with stationary pixels.
+    width = len(old[0])
+    minimum = max(16, h // 10)
+    hits = defaultdict(list)
+    levels = bytes(value // 16 for value in range(256))
+    for column in range(8):
+        start, end = width * column // 8, width * (column + 1) // 8
+        def signatures(rows):
+            return [row[start:end].translate(levels) for row in rows]
+        before, after = signatures(old), signatures(new)
+        positions = {}
+        for y, line in enumerate(before):
+            if max(line) - min(line) >= 2:
+                positions[line] = y if line not in positions else None
+        counts = Counter(after)
+        for y, line in enumerate(after):
+            origin = positions.get(line)
+            if origin is None or counts[line] != 1:
+                continue
+            shift = origin - y
+            if 0 < shift <= h - minimum:
+                hits[shift].append((y, column))
+
+    ranked = sorted(hits, key=lambda shift: len(hits[shift]), reverse=True)
+    if not ranked:
+        return None
+    shift = ranked[0]
+    evidence = hits[shift]
+    if len(ranked) > 1 and len(hits[ranked[1]]) >= len(evidence) * .75:
+        return None
+    # A single moving badge is insufficient. Require distinct rows in several
+    # strips, then cut inside a verified cluster away from either fixed edge.
+    columns = Counter(x for _, x in evidence)
+    rows = Counter(y for y, _ in evidence)
+    if (sum(n >= 4 for n in columns.values()) < 2 or len(rows) < 12 or
+            max(rows) - min(rows) < minimum):
+        return None
+    first, last = min(rows), max(rows)
+    center = (first + last) // 2
+    middle = [y for y in rows if abs(y-center) <= (last-first)//4]
+    cut = max(middle or rows, key=lambda y: (sum(rows[i] for i in range(y-4, y+5)), -abs(y-center)))
+    return shift, cut, min(h, shift + last - first + 1)
+
+
+def scroll_content_alignment(previous,current,anchor):
+    """Find the moving column containing the user's click when a sidebar blocks matching."""
+    width = previous.width()
+    if width < 160 or previous.size() != current.size():
+        return None
+    if not 0 <= anchor < width:
+        return None
+    # Prefer the panel's visible edges. This preserves the full article and
+    # keeps a neighboring sidebar out of the stitched output.
+    # A large illustration can cover the panel background in just one frame.
+    panel = _scroll_panel(previous,anchor) or _scroll_panel(current,anchor)
+    if panel is None:
+        return None
+    left,right = panel
+    before = previous.copy(left,0,right-left,previous.height())
+    after = current.copy(left,0,right-left,current.height())
+    match = scroll_alignment(before, after) or _strip_alignment(before, after)
+    if not match or match[0] <= 0:
+        return None
+    return left,right-left,match
+
 def overlap(previous,current):
     match = match_scroll(previous,current)
     return match[0] if match is not None else None
 
 
 class ScrollHint(QWidget):
-    def __init__(self, box, first, manual):
+    def __init__(self, box, first):
         flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
         super().__init__(None, flags)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
@@ -453,11 +583,10 @@ class ScrollHint(QWidget):
         self.thumbnail, self.message = QLabel(), QLabel()
         row.addWidget(self.thumbnail)
         row.addWidget(self.message)
-        self.manual = manual
         self.refresh(first,first.height())
         # Center the progress hint on the display containing the largest part of the capture.
         monitors = windows.monitors()
-        screens = [(s,monitors.get(s.name().lower(),s.geometry())) for s in QApplication.screens()]
+        screens = [(s,windows.screen_bounds(s,monitors)) for s in QApplication.screens()]
         def visible_area(entry):
             part=entry[1].intersected(box)
             return part.width()*part.height()
@@ -477,14 +606,14 @@ class ScrollHint(QWidget):
 
     def refresh(self,image,height):
         self.thumbnail.setPixmap(QPixmap.fromImage(image.scaled(52,36,Qt.KeepAspectRatio,Qt.SmoothTransformation)))
-        instruction="向下滚动 · Esc 完成" if self.manual else "到底自动完成 · Esc 停止并保留"
+        instruction="到底自动完成 · Esc 停止并保留"
         self.message.setText(f"滚动截图  {image.width()} × {height} px\n{instruction}")
 
 class ScrollJob(QObject):
     finished = Signal(object,str)
     progress = Signal(int)
 
-    def __init__(self,first,bounds,manual=False,target_info=None):
+    def __init__(self,first,bounds,target_info=None):
         super().__init__()
         self.parts = [first]
         self.last,self.bounds = first,bounds
@@ -498,8 +627,10 @@ class ScrollJob(QObject):
             self.root = windows.window_under(self.point)
         self.initial_bounds=windows.bounds(self.root)
         self.detents=1
-        self.step_limit=80
-        self.recovering=False
+        self.step_limit=8
+        self.pixels_per_detent=0
+        self.recoveries=0
+        self.panel_selected=False
         self.hint=None
         self.escape=QTimer(self,interval=25)
         self.escape.timeout.connect(self.check_escape)
@@ -512,8 +643,6 @@ class ScrollJob(QObject):
         self.use_input = False
         self.original_cursor = None
         self.done = False
-        self.manual = manual
-        self.last_motion = monotonic()
 
     def advance(self):
         if self.done:
@@ -525,18 +654,15 @@ class ScrollJob(QObject):
             self.complete("目标窗口已移动或被遮挡")
             return
         if self.hint is None:
-            self.hint=ScrollHint(self.bounds,self.last,self.manual)
+            self.hint=ScrollHint(self.bounds,self.last)
             windows.user.GetAsyncKeyState(0x1B)
             self.escape.start()
-        if self.manual:
-            self.timer.start(100)
-            return
         if self.use_input:
             if self.original_cursor is None:
                 self.original_cursor = windows.cursor()
                 windows.user.SetCursorPos(self.point.x(),self.point.y())
             if windows.cursor()!=self.point or not windows.wheel_input(self.detents):
-                self.complete("目标窗口未继续滚动，已保留捕获内容。",keep_first=True)
+                self.complete("目标窗口未继续滚动，已保留捕获内容。")
                 return
         elif not windows.scroll_down(self.target,self.point,self.detents):
             self.use_input = True
@@ -554,13 +680,22 @@ class ScrollJob(QObject):
         if windows.user.GetAsyncKeyState(0x1B) & 0x8001:
             self.complete("已按 Esc 停止",keep_first=True)
 
+    def crop_columns(self, left, width):
+        # Keep every retained segment in the same coordinate system.
+        self.parts = [part.copy(left, 0, width, part.height()) for part in self.parts]
+        self.last = self.last.copy(left, 0, width, self.last.height())
+        self.bounds = QRect(self.bounds.x() + left, self.bounds.y(), width, self.bounds.height())
+        self.panel_selected = True
+
     def sample(self):
+        if self.done:
+            return
         try:
-            if windows.user.GetAsyncKeyState(0x1B) & 0x8000 or (self.manual and windows.user.GetAsyncKeyState(0x0D)&0x8000):
-                self.complete("已手动结束",keep_first=True)
+            if windows.user.GetAsyncKeyState(0x1B) & 0x8000:
+                self.complete("已按 Esc 停止",keep_first=True)
                 return
             if not self.target_visible():
-                self.complete("目标窗口已被遮挡")
+                self.complete("目标窗口已移动或被遮挡")
                 return
             # Earlier Windows 10 releases cannot exclude a visible hint from desktop captures.
             if self.hint and not self.hint.excluded:
@@ -570,76 +705,105 @@ class ScrollJob(QObject):
             if self.hint and not self.hint.isVisible():
                 self.hint.show()
             self.ticks += 1
-            if self.manual and frame==self.last:
-                if monotonic()-self.last_motion>(4 if self.steps else 18):
-                    self.complete("" if self.steps else "没有检测到手动滚动。")
-                else:
-                    self.timer.start(110)
-                return
             # Wait for delayed redraws and smooth wheel animations without issuing another scroll.
             if frame==self.last and self.ticks<5:
                 self.timer.start(115)
                 return
-            if not self.manual and self.pending!=frame and self.ticks<10:
+            if (self.ticks < 10 and self.pending != frame and
+                    (self.pending is None or not _scroll_unchanged(self.pending, frame))):
                 self.pending = frame
                 self.timer.start(115)
                 return
             match = scroll_alignment(self.last,frame)
+            if match is None and not self.panel_selected:
+                column = scroll_content_alignment(self.last,frame,self.point.x()-self.bounds.x())
+                if column is not None:
+                    left,width,match = column
+                    self.crop_columns(left, width)
+                    frame = frame.copy(left,0,width,frame.height())
             if match is None:
+                match = _strip_alignment(self.last,frame)
+            if match is None and _scroll_unchanged(self.last,frame):
+                match = (0,0,frame.height())
+            if match is None:
+                # Let lazy-loaded content settle before attempting a smaller wheel step.
+                if self.ticks < 5:
+                    self.timer.start(150)
+                    return
                 # Smooth scrolling or zoom can change the distance per notch. Recover a shared band
                 # by backing up part of this page, then keep subsequent steps smaller.
-                if not self.manual and not self.recovering and self.detents>1:
+                if self.recoveries<4 and self.detents>1:
                     rewind=max(1,self.detents//2)
                     moved=(windows.cursor()==self.point and windows.wheel_input(-rewind) if self.use_input
                            else windows.scroll_down(self.target,self.point,-rewind))
                     if moved:
                         self.detents-=rewind
                         self.step_limit=self.detents
-                        self.recovering=True
+                        self.recoveries+=1
                         self.ticks=0
                         self.pending=None
                         self.timer.start(160)
                         return
-                self.complete("当前画面缺少可靠重叠。可缩小选区，避开视频或动画。")
+                self.complete("当前画面缺少可靠重叠。")
                 return
             shift,cut,moving_height = match
             if not shift:
+                # Probe with one notch so a late redraw cannot skip a whole viewport.
+                self.detents = 1
                 self.stalls += 1
-                if not self.steps and self.stalls==1 and not self.use_input:
-                    self.advance()
-                elif not self.steps and not self.use_input:
+                # Posted wheel messages can be accepted by a browser window
+                # without reaching its scrolling content, even after earlier
+                # steps worked. Confirm a stall with real wheel input.
+                if not self.use_input:
                     self.use_input = True
+                    self.stalls = 0
+                    self.advance()
+                elif self.stalls < 2:
                     self.advance()
                 else:
-                    self.complete("" if self.steps else "窗口内容没有继续滚动，已保留当前画面。",keep_first=True)
+                    self.complete("" if self.steps else "未检测到继续滚动，可能已到页面末尾。")
                 return
             self.stalls = 0
-            if (self.height+shift)*frame.width()>48_000_000 or self.steps>=300:
-                self.complete("已到单次长图上限")
+            if not self.commit_frame(frame, shift, cut):
                 return
-            trim = frame.height()-(cut+shift)
-            while trim and self.parts:
-                tail = self.parts.pop()
-                if trim<tail.height():
-                    self.parts.append(tail.copy(0,0,tail.width(),tail.height()-trim))
-                    break
-                trim -= tail.height()
-            self.parts.append(frame.copy(0,cut,frame.width(),frame.height()-cut))
-            self.height += shift
-            self.steps += 1
-            self.last = frame
-            if not self.manual:
-                # Advance almost a page of moving content. Fixed headers and footers are outside
-                # the measured band; reserve enough tail rows for the next head to match.
-                shared=max(24,round(moving_height*.16),frame.height()//10+4)
-                self.detents=max(1,min(self.step_limit,int(self.detents*(moving_height-shared)/shift)))
-                self.recovering=False
-            self.hint.refresh(frame,self.height)
-            self.last_motion = monotonic()
-            self.progress.emit(self.height)
+            # A short final movement is clipped by the page bottom. It must never
+            # cause a large wheel acceleration, especially on infinite feeds.
+            per_detent = shift / self.detents
+            if per_detent < self.pixels_per_detent * .6:
+                self.detents = 1
+            else:
+                self.pixels_per_detent = per_detent
+                # Keep at least 45% of the moving area for the next comparison.
+                self.detents = max(1, min(self.step_limit, self.detents + 2,
+                                          int(moving_height * .55 / per_detent)))
+            self.recoveries=0
             self.advance()
         except Exception as ex:
             self.complete(str(ex))
+
+    def commit_frame(self, frame, shift, cut):
+        # Reject invalid seams without leaving the capture job running indefinitely.
+        if not (0 < shift < frame.height() and 0 <= cut <= frame.height() - shift):
+            self.complete("当前画面缺少可靠重叠。")
+            return False
+        if (self.height + shift) * frame.width() > 48_000_000 or self.steps >= 300:
+            self.complete("已到单次长图上限", keep_first=True)
+            return False
+        trim = frame.height() - (cut + shift)
+        while trim and self.parts:
+            tail = self.parts.pop()
+            if trim < tail.height():
+                self.parts.append(tail.copy(0, 0, tail.width(), tail.height() - trim))
+                break
+            trim -= tail.height()
+        self.parts.append(frame.copy(0, cut, frame.width(), frame.height() - cut))
+        self.height += shift
+        self.steps += 1
+        self.last = frame
+        if self.hint:
+            self.hint.refresh(frame, self.height)
+        self.progress.emit(self.height)
+        return True
 
     def read_region(self):
         # Read only intersecting displays; keep the same physical mapping as the selection overlay.

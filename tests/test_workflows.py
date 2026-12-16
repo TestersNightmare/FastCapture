@@ -510,12 +510,32 @@ class Workflows(unittest.TestCase):
         grip=panel.grip
         for vertical in (False,True):
             panel.vertical=vertical
-            panel.apply_direction()
             panel.show()
-            self.qt.processEvents()
-            for button in panel.findChildren(QToolButton,options=Qt.FindChildOption.FindDirectChildrenOnly):
-                self.assertEqual(button.size(),panel.window_button.size())
-                self.assertEqual(button.iconSize(),panel.window_button.iconSize())
+            # Each pixel belongs to exactly one target, including at uneven scales.
+            for side in (18,25,33,38,72):
+                panel.cell_size=side
+                panel.realign()
+                self.qt.processEvents()
+                length=panel.controls.width() if vertical else panel.controls.height()
+                # Rotating the toolbar must preserve the compact strip and fit the icon.
+                self.assertEqual(panel.controls.height() if vertical else panel.controls.width(),14)
+                self.assertLessEqual(panel.window_button.iconSize().width(),min(14,round(length/3)))
+                for pos in range(length):
+                    point=QPoint(pos,1) if vertical else QPoint(1,pos)
+                    expected=panel.window_button if pos<round(length/3) else (
+                        panel.grip if pos<round(2*length/3) else panel.scale_grip)
+                    self.assertIs(panel.controls.childAt(point),expected)
+            # The compact action must not consume a regular tool cell or cover the drag dots.
+            tools=panel.findChildren(QToolButton,options=Qt.FindChildOption.FindDirectChildrenOnly)
+            self.assertEqual(tools,panel.buttons)
+            self.assertEqual(len(tools),11)
+            for button in tools:
+                self.assertEqual(button.size(),tools[0].size())
+                self.assertEqual(button.iconSize(),tools[0].iconSize())
+            self.assertLess(panel.window_button.width(),tools[0].width())
+            self.assertEqual(panel.window_button.pos(),QPoint(0,0))
+            self.assertEqual(grip.pos(),QPoint(round(length/3),0) if vertical else QPoint(0,round(length/3)))
+            self.assertFalse(grip.geometry().intersects(panel.window_button.geometry()))
             image=grip.grab().toImage().scaled(grip.size())
             rows=[any(image.pixelColor(x,y)!=image.pixelColor(0,y) for x in range(image.width()))
                   for y in range(image.height())]
@@ -551,7 +571,8 @@ class Workflows(unittest.TestCase):
         p.configure(auto_hide=True)
         p.collapse()
         p.reveal()
-        self.assertEqual(p.window_button.width(),42)
+        self.assertEqual(p.buttons[0].width(),42)
+        self.assertEqual(p.window_button.width(),14)
         p.configure(vertical=False)
         p.edge="right"
         p.realign()
@@ -561,7 +582,8 @@ class Workflows(unittest.TestCase):
         drag(QPoint(0,-8))
         self.assertEqual(p.cell_size,38)
         restored=Panel(self.control)
-        self.assertEqual(restored.window_button.width(),38)
+        self.assertEqual(restored.buttons[0].width(),38)
+        self.assertEqual(restored.window_button.height(),13)
         restored.close()
 
     def test_window_button_minimize_restore_and_close(self):
@@ -573,7 +595,9 @@ class Workflows(unittest.TestCase):
             panel=self.control.panel
             menu=panel.window_menu
             self.assertIsNone(panel.window_button.menu())
-            self.assertEqual(panel.layout().indexOf(panel.window_button)+1,panel.layout().indexOf(panel.grip))
+            self.assertEqual(panel.controls.layout().indexOf(panel.window_button),0)
+            self.assertEqual(panel.controls.layout().indexOf(panel.grip),1)
+            self.assertEqual(panel.controls.layout().indexOf(panel.scale_grip),2)
             self.assertEqual(panel.grip.toolTip(),"拖动面板")
             self.assertEqual([a.text() for a in menu.actions()],["最小化到托盘","关闭 FastCapture"])
             def choose(index):
@@ -592,7 +616,7 @@ class Workflows(unittest.TestCase):
             self.control.tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
             self.assertTrue(panel.isVisible())
             with patch.object(menu,"exec",side_effect=AssertionError("重复显示首次选择")):
-                QTest.mouseClick(panel.window_button,Qt.MouseButton.LeftButton,pos=QPoint(panel.window_button.width()-2,16))
+                QTest.mouseClick(panel.window_button,Qt.MouseButton.LeftButton)
             self.assertFalse(panel.isVisible())
             self.control.show_panel()
             ed=self.control.edit(self.image)
@@ -602,7 +626,7 @@ class Workflows(unittest.TestCase):
             self.assertFalse(panel.window_choices["minimize"].isChecked())
             quit_app.assert_not_called()
             with patch.object(QMessageBox,"exec",return_value=QMessageBox.StandardButton.Cancel):
-                QTest.mouseClick(panel.window_button,Qt.MouseButton.LeftButton,pos=QPoint(panel.window_button.width()-2,16))
+                QTest.mouseClick(panel.window_button,Qt.MouseButton.LeftButton)
                 self.assertTrue(ed.isVisible())
                 quit_app.assert_not_called()
                 self.assertEqual(QSettings().value("panel/windowAction"),"close")
@@ -612,7 +636,7 @@ class Workflows(unittest.TestCase):
             self.assertTrue(restored.window_choices["close"].isChecked())
             with patch.object(QMessageBox,"exec",return_value=QMessageBox.StandardButton.Discard):
                 restored.show()
-                QTest.mouseClick(restored.window_button,Qt.MouseButton.LeftButton,pos=QPoint(7,16))
+                QTest.mouseClick(restored.window_button,Qt.MouseButton.LeftButton)
                 quit_app.assert_called_once()
             restored.close()
             self.control.tray.hide()

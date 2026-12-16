@@ -142,6 +142,9 @@ PATHS = {
     "restore":"M11 9V5h15v16h-4 M6 10h15v16H6z M6 14h15",
     "info":"M16 4.5a11.5 11.5 0 1 1 0 23a11.5 11.5 0 1 1 0-23z M16 10v1 M13.5 15h2.5v7 M13.5 22h5",
     "close":"M6 6h20v20H6z M11 11l10 10 M21 11L11 21",
+    # Use the narrow control strip's full icon area without changing other title bars.
+    "panel_close":"M3 6L6 3L16 13L26 3L29 6L19 16L29 26L26 29L16 19L6 29L3 26L13 16Z",
+    "panel_minimize":"M3 16H29V20H3Z",
     "file_nav_back":"M19 6l-10 10 10 10",
     "file_nav_forward":"M13 6l10 10-10 10",
     "file_nav_parent":"M16 26V6 M7 15l9-9 9 9",

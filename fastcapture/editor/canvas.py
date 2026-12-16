@@ -189,7 +189,7 @@ def draw_handles(p,view,box,rotation=True):
     p.restore()
 
 def paint_selection(painter,path,tint=False,*,backdrop=None,line_width=0):
-    """Leave marquee boundaries unstroked; object selection guides can request a visible pen."""
+    """Draw selection feedback on the viewport without modifying document pixels."""
     from PySide6.QtGui import QGuiApplication
     color=QGuiApplication.palette().link().color()
     color.setAlpha(128)
@@ -198,6 +198,22 @@ def paint_selection(painter,path,tint=False,*,backdrop=None,line_width=0):
         outside=QPainterPath()
         outside.addRect(QRectF(backdrop))
         painter.fillPath(outside.subtracted(path),QColor(0,0,0,36))
+        if path == outside:
+            # A full-image mask has no surrounding pixels to dim. Inset the guide by half a
+            # device pixel so all four edges remain visible even when the image fits exactly.
+            transform = painter.deviceTransform()
+            sx = (transform.m11()**2 + transform.m12()**2)**0.5
+            sy = (transform.m21()**2 + transform.m22()**2)**0.5
+            if sx and sy:
+                box = QRectF(backdrop)
+                dx, dy = min(0.5/sx, box.width()/2), min(0.5/sy, box.height()/2)
+                painter.save()
+                painter.setRenderHint(QPainter.Antialiasing, False)
+                painter.setBrush(Qt.NoBrush)
+                for ink, style in ((Qt.black, Qt.SolidLine), (Qt.white, Qt.DashLine)):
+                    painter.setPen(QPen(ink, 0, style, Qt.FlatCap))
+                    painter.drawRect(box.adjusted(dx, dy, -dx, -dy))
+                painter.restore()
     if tint:
         painter.fillPath(path,color)
     if line_width>0:

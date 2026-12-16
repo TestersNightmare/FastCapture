@@ -135,6 +135,9 @@ class SelectionCanvas(Canvas):
             # Inside the image a plain left drag selects; right drag still pans.
             self.setDragMode(self.DragMode.NoDrag)
 
+    def select_all(self):
+        self.set_mask(rectangle(self.sceneRect()))
+
     def set_mask(self, path=None,round_edit=None):
         if (path is None or path.isEmpty()) and self.region_layer is not None and self.selected>=0:
             if self.selected<len(self.marks) and self.marks[self.selected] is self.region_layer:

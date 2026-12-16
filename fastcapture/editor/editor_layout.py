@@ -245,8 +245,12 @@ def finish_header(ed):
                     else:
                         menu.addAction(tool)
                 from fastcapture.documents.ico_export import export_png_icon
+                from fastcapture.documents.webp_export import export_webp_gif
                 menu.addSeparator()
-                menu.addAction(icon("resize"),"格式转换…",lambda:export_png_icon(ed))
+                # Keep the existing ICO export available alongside WebP conversion.
+                formats = menu.addMenu(icon("resize"), "格式转换…")
+                formats.addAction("PNG → ICO", lambda: export_png_icon(ed))
+                formats.addAction("WebP → GIF", lambda: export_webp_gif(ed))
                 btn.setMenu(menu)
             if title=="矩形选区":
                 btn.setMenu(ed.selection_menu)

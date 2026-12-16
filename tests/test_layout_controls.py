@@ -42,6 +42,34 @@ class LayoutControls(unittest.TestCase):
             self.app.hotkeys.close()
         self.qt.processEvents()
 
+    def test_select_all_draws_four_edges_in_browser_and_editor(self):
+        viewer = self.app.edit(self.img)
+        def check(canvas):
+            canvas.window().activateWindow()
+            canvas.setFocus()
+            self.qt.processEvents()
+            canvas.resetTransform()
+            canvas.set_mask()
+            before = canvas.viewport().grab().toImage()
+            QTest.keyClick(canvas, Qt.Key_A, Qt.ControlModifier)
+            self.qt.processEvents()
+            self.assertEqual(canvas.mask.boundingRect(), canvas.sceneRect())
+            after = canvas.viewport().grab().toImage()
+            ratio = after.devicePixelRatio()
+            origin = canvas.mapFromScene(canvas.sceneRect().topLeft())
+            x, y = round(origin.x()*ratio), round(origin.y()*ratio)
+            w, h = round(self.img.width()*ratio), round(self.img.height()*ratio)
+            for edge in ([(x+i,y) for i in range(8,w-8)], [(x+i,y+h-1) for i in range(8,w-8)],
+                         [(x,y+i) for i in range(8,h-8)], [(x+w-1,y+i) for i in range(8,h-8)]):
+                self.assertGreater(sum(before.pixel(pt[0],pt[1]) != after.pixel(pt[0],pt[1]) for pt in edge),len(edge)//5)
+            self.assertEqual(before.pixel(x+w//2,y+h//2), after.pixel(x+w//2,y+h//2))
+        check(viewer.canvas)
+        viewer.open_draw()
+        editor = viewer.draw_window
+        self.addCleanup(editor.reject)
+        check(editor.ink.canvas)
+        self.assertIs(editor.stack.currentWidget(), editor.ink)
+
     def test_header_above_tabs_and_shortcut_follows_active_document(self):
         ed=self.app.edit(self.img)
         other=self.app.edit(self.img)
@@ -256,11 +284,12 @@ class LayoutControls(unittest.TestCase):
         from fastcapture.capture.fixed_region import saved_region,FixedRegionMenu,RegionPresetButton
         p=self.app.panel
         buttons=[p.layout().itemAt(i).widget() for i in range(p.layout().count())]
-        self.assertEqual(buttons[-3:], [p.window_button, p.grip, p.scale_grip])
-        self.assertEqual([b.toolTip() for b in buttons[:-3]],["打开文件","窗口截图","矩形选区","手绘选区",
+        # No window control should take up a separate tool cell.
+        self.assertIs(buttons[-1],p.controls)
+        self.assertEqual([b.toolTip() for b in buttons[:-1]],["打开文件","窗口截图","矩形选区","手绘选区",
                          "全屏截图","滚动截图","固定区域","屏幕录像","桌面贴图","截图取字","截图翻译"])
         self.assertTrue(p.testAttribute(Qt.WA_AlwaysShowToolTips))
-        self.assertTrue(all(b.toolTip() for b in buttons))
+        self.assertTrue(all(b.toolTip() for b in [*p.buttons,p.window_button,p.grip,p.scale_grip]))
         menu=next(b.menu() for b in buttons if b.toolTip()=="固定区域")
         self.assertIsInstance(menu,FixedRegionMenu)
         self.assertEqual(menu.menuAction().text(),"固定区域")
@@ -621,14 +650,25 @@ class LayoutControls(unittest.TestCase):
             panel.check_edge()
             self.assertFalse(panel.collapsed)
 
-    def test_scroll_panel_route_with_external_tray_destination(self):
-        self.app.set_destination("外部编辑器")
-        self.app.panel_capture=True
-        with patch.object(self.app,"output") as output:
-            self.app.scrolled(self.img,"")
-            output.assert_called_once_with(self.img,"编辑器",None,prefer_editor=True)
-        self.assertEqual(self.app.capture_destination("region"),"外部编辑器")
-        self.assertEqual(self.app.capture_destination("autosave"),"自动保存")
+    def test_old_external_destination_opens_internal_editor(self):
+        settings = QSettings()
+        settings.setValue("capture/destination", "外部编辑器")
+        control = Controller(viewer_only=True)
+        self.addCleanup(control.panel.close)
+        self.assertEqual(settings.value("capture/destination"), "编辑器")
+        menu = next(a.menu() for a in control.tray_menu.actions() if a.text()=="截图输出")
+        self.assertNotIn("外部编辑器", [a.text() for a in menu.actions()])
+        with patch.object(control, "output") as output:
+            control.acquired("region", (self.img, self.img.rect()))
+            output.assert_called_once_with(self.img, "编辑器", None, prefer_editor=True)
+            output.reset_mock()
+            control.scrolled(self.img, "")
+            output.assert_called_once_with(self.img, "编辑器", None, prefer_editor=True)
+        next(a for a in menu.actions() if a.text()=="剪贴板").trigger()
+        self.assertEqual(control.capture_destination("region"), "剪贴板")
+        control.panel_capture = True
+        self.assertEqual(control.capture_destination("region"), "编辑器")
+        self.assertEqual(control.capture_destination("autosave"), "自动保存")
 
     def test_new_symbols_draw_save_reload_and_visible_captions(self):
         d=DrawDialog(self.img,[])

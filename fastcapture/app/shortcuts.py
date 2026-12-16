@@ -13,7 +13,7 @@ DRAW="绘图窗口"
 GLOBAL_COMMANDS=[
     ("region","矩形截图","Ctrl+Alt+R"),("screen","全屏截图","Ctrl+Alt+S"),("active","活动窗口","Ctrl+Alt+W"),
     ("window","窗口截图",""),("pin","桌面贴图",""),("free","手绘截图",""),("fixed","固定区域",""),
-    ("scroll","滚动截图",""),("manualscroll","手动滚动截图",""),("repeat","重复上次区域",""),
+    ("scroll","滚动截图",""),("repeat","重复上次区域",""),
     ("ocr","截图取字",""),("translate","截图翻译",""),("video","屏幕录像",""),("recordarea","区域录像",""),
     ("draw","新建绘图",""),("open","打开图片",""),("panel","显示截图面板",""),
     ("pick","取色器",""),("ruler","标尺",""),("magnifier","放大镜",""),("cross","十字线",""),("focus","屏幕聚光灯","")]
@@ -58,7 +58,7 @@ class Shortcuts:
             self.define(EDITOR,name,key)
         for tool,name in TOOL_NAMES.items():
             self.define(DRAW,name,DRAW_KEYS.get(tool,""))
-        for name,key in {"撤销":"Ctrl+Z","重做":"Ctrl+Y","删除":"Delete","创建副本":"Ctrl+D","剪切":"Ctrl+X","复制":"Ctrl+C",
+        for name,key in {"全选":"Ctrl+A","撤销":"Ctrl+Z","重做":"Ctrl+Y","删除":"Delete","创建副本":"Ctrl+D","剪切":"Ctrl+X","复制":"Ctrl+C",
                          "粘贴":"Ctrl+V","原位粘贴":"Ctrl+Shift+V","上移一层":"","下移一层":"","实际大小":"1","放大":"+","缩小":"-","打印":"Ctrl+P","适应窗口":""}.items():
             self.define(DRAW,name,key)
         self.bindings={}

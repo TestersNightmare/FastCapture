@@ -497,6 +497,9 @@ class CompactWorkbenchTests(unittest.TestCase):
         take("#263849")
         self.assertEqual(len(control.editors),2)
         self.assertEqual(control.host.current().image.pixelColor(0,0).name(),"#263849")
+        # A non-panel capture must also open the internal editor when only the browser was visible.
+        self.assertIsInstance(control.last_document, EditingWindow)
+        self.assertEqual(control.last_document.workbench.tabs.count(), 1)
         browser.open_draw()
         editor=browser.draw_window
         self.assertIsNone(QApplication.activeModalWidget())
@@ -556,8 +559,8 @@ class CompactWorkbenchTests(unittest.TestCase):
         screen=self.win.screen()
         bounds=QRect(screen.geometry().topLeft(),self.image.size())
         button=next(b for b in control.panel.buttons if b.toolTip()=="全屏截图")
-        # An external editor selected for tray captures must never open a file picker from the panel.
-        control.set_destination("外部编辑器")
+        # Panel captures still open editor tabs when the tray has an explicit Office output.
+        control.set_destination("Word")
         with TemporaryDirectory() as folder:
             QSettings().setValue("files/directory",folder)
             with patch("fastcapture.documents.document.datetime") as clock,patch("fastcapture.app.application.desktop",return_value=(self.image,bounds,[(screen,bounds,self.image)])),patch("fastcapture.integrations.integration.send_to") as external:

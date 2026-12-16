@@ -6,9 +6,11 @@ from fastcapture.app.release_version import VERSION
 import fastcapture.app.release_update as release_update
 from PySide6.QtCore import Qt,QTimer,QPoint,QSettings,QUrl,QStandardPaths,QIODevice,QSaveFile,QEvent
 from PySide6.QtGui import QActionGroup,QPainter,QImage,QCursor,QDesktopServices,QPdfWriter
-from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QToolButton,QMenu,QSystemTrayIcon,
+from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QToolButton,QMenu,QSystemTrayIcon,
     QMessageBox,QFileDialog,QInputDialog,QToolTip)
 import fastcapture.integrations.windows as windows
+from fastcapture.integrations.clipboard_history import ClipboardHistory
+from fastcapture.ui.clipboard_history import ClipboardHistoryDialog
 from fastcapture.ui.icons import icon
 from fastcapture.capture.capture import desktop,Selection,ScrollJob
 from fastcapture.documents.document import capture_names,load_file,save_timestamped_png,flatten,READ
@@ -22,28 +24,30 @@ from fastcapture.capture.fixed_region import FixedRegionMenu,saved_region
 from fastcapture.ui.ui_theme import STYLES, interface_font, apply_theme
 from fastcapture.ui.window_chrome import install as install_chrome
 
+CAPTURE_OUTPUTS = ("编辑器", "剪贴板", "自动保存", "屏幕贴图", "打印", "Word", "Excel", "PowerPoint", "Outlook")
+
 class Grip(QWidget):
     def __init__(self,panel):
         super().__init__(panel)
         self.panel = panel
-        self.setFixedSize(14,24)
         self.setAccessibleName(tr("拖动面板"))
         self.setToolTip(tr("拖动面板"))
         self.setCursor(Qt.CursorShape.SizeAllCursor)
 
     def paintEvent(self,event):
-        # Keep five dots along the grip's long axis in either toolbar orientation.
+        # Spread two columns of square dots across the middle third at each scale.
         with QPainter(self) as painter:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(self.palette().link())
             length = self.width() if self.panel.vertical else self.height()
-            spacing = min(4, (length - 2) // 4)
-            first = (length - 4 * spacing - 2) // 2
-            for row in range(5):
-                for x in (4,8):
+            center = (self.height() if self.panel.vertical else self.width()) // 2
+            dot = 3 if length >= 19 else 2
+            count = max(1, min(5, length // 3))
+            spacing = min(5, (length - dot) // max(1, count - 1))
+            first = (length - (count - 1) * spacing - dot) // 2
+            for row in range(count):
+                for x in (center-dot-1,center+1):
                     y=first+row*spacing
-                    painter.drawEllipse(y if self.panel.vertical else x,x if self.panel.vertical else y,2,2)
+                    px,py=(y,x) if self.panel.vertical else (x,y)
+                    painter.fillRect(px,py,dot,dot,self.palette().link())
 
     def mousePressEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton:
@@ -86,9 +90,13 @@ class Panel(DockablePanel):
             else:
                 button.clicked.connect(lambda checked=False,g=glyph:app.command(g,from_panel=True))
             layout.addWidget(button)
-        # The right-hand grip follows the unified minimize/close button in both orientations.
-        self.window_button = QToolButton(self)
-        self.buttons.append(self.window_button)
+        # Keep all three targets together when the toolbar rotates or docks.
+        self.controls = QWidget(self)
+        controls = QVBoxLayout(self.controls)
+        controls.setContentsMargins(0,0,0,0)
+        controls.setSpacing(0)
+        self.window_button = QToolButton(self.controls)
+        self.window_button.setStyleSheet("QToolButton { padding:0; border:0; }")
         self.window_menu = DisplayMenu("关闭按钮行为",self)
         self.window_callbacks = {"minimize":self.hide,"close":app.quit}
         self.window_choices = {}
@@ -102,17 +110,18 @@ class Panel(DockablePanel):
         self.window_button.clicked.connect(self.run_window_default)
         self.window_menu.aboutToShow.connect(self.refresh_window_default)
         self.refresh_window_default()
-        layout.addWidget(self.window_button)
         self.grip=Grip(self)
-        layout.addWidget(self.grip,0,Qt.AlignmentFlag.AlignCenter)
         self.scale_grip=PanelScaleGrip(self)
-        layout.addWidget(self.scale_grip)
+        controls.addWidget(self.window_button)
+        controls.addWidget(self.grip)
+        controls.addWidget(self.scale_grip)
+        layout.addWidget(self.controls)
         # A floating Tool window often stays inactive. Give each button its own delayed hover target.
         self.tip_target=None
         self.tip_timer=QTimer(self,interval=650,singleShot=True)
         self.tip_timer.timeout.connect(self.show_hover_name)
-        for index in range(layout.count()):
-            layout.itemAt(index).widget().installEventFilter(self)
+        for widget in (*self.buttons, self.window_button, self.grip, self.scale_grip):
+            widget.installEventFilter(self)
         # Restore the expanded position; a hidden strip is transient.
         self.init_placement()
 
@@ -150,12 +159,9 @@ class Panel(DockablePanel):
         self.window_default = key if key in self.window_choices else ""
         for value,action in self.window_choices.items():
             action.setChecked(value==self.window_default)
-        if self.window_default:
-            self.window_button.setIcon(icon("minimize" if key=="minimize" else "close"))
-            tip = self.window_choices[key].text()
-        else:
-            self.window_button.setIcon(icon("close"))
-            tip = "窗口控制 · 选择最小化或关闭"
+        # Use an unboxed mark so the small control remains legible.
+        self.window_button.setIcon(icon("solid_panel_minimize" if key=="minimize" else "solid_panel_close"))
+        tip = self.window_choices[key].text() if self.window_default else "窗口控制 · 选择最小化或关闭"
         self.window_button.setAccessibleName(tr(tip))
         self.window_button.setToolTip(tr(tip))
 
@@ -184,7 +190,7 @@ class Panel(DockablePanel):
             self.window_callbacks[self.window_default]()
 
 class Controller:
-    def __init__(self,viewer_only=False):
+    def __init__(self,viewer_only=False,background=False):
         self.viewer_only = viewer_only
         self.update_checked = False
         self.editors,self.aux = [],[]
@@ -200,8 +206,7 @@ class Controller:
         self.restore_panel = False
         self.tool_hint_anchor = None
         self.delay = QSettings().value("capture/delay",0,int)
-        self.destination = QSettings().value("capture/destination","编辑器")
-        if self.destination=="绘图":self.set_destination("编辑器")
+        self.set_destination(QSettings().value("capture/destination", "编辑器"))
         self.timer = QTimer()
         self.timer.timeout.connect(self.auto_frame)
         # Keep desktop capture commands available from the tray independently of browser preferences.
@@ -211,6 +216,10 @@ class Controller:
         self.hotkeys=None
         self.keys_editing=False
         self.panel = Panel(self)
+        # Keep clipboard monitoring in the resident instance even when the panel is hidden.
+        self.clipboard_history = ClipboardHistory(self.panel)
+        self.clipboard_dialog = None
+        self.clipboard_history.openRequested.connect(self.show_clipboard_history)
         self.key_revision=self.shortcuts.settings.value("shortcutsRevision","")
         self.key_watch=QTimer(self.panel,interval=1500)
         self.key_watch.timeout.connect(self.sync_shortcuts)
@@ -219,8 +228,35 @@ class Controller:
         self.tray = QSystemTrayIcon(icon("brand"))
         self.tray.setToolTip("FastCapture")
         self.tray.activated.connect(self.tray_activated)
-        if not viewer_only:
+        self.clipboard_history.error.connect(self.clipboard_error)
+        self.clipboard_history.imported.connect(
+            lambda count: self.clipboard_notice(tr("已保存到剪贴板记录") + f" · {count}"))
+        if self.clipboard_history.enabled and not self.clipboard_history.hotkey.installed:
+            QTimer.singleShot(0, lambda: self.clipboard_error("Win+V"))
+        if background:
+            self.tray.show()
+            self.start_hotkeys()
+        elif not viewer_only:
             self.show_panel()
+
+    def show_clipboard_history(self, target=0):
+        if self.clipboard_dialog is None:
+            self.clipboard_dialog = ClipboardHistoryDialog(
+                self.clipboard_history, self.clipboard_notice, self.clipboard_target_directory)
+        self.clipboard_dialog.open_at_cursor(target)
+
+    def clipboard_target_directory(self, target):
+        # Use the editor's active workspace only when it was the foreground target.
+        if self.host and self.host.isVisible() and target == int(self.host.winId()):
+            return self.host.directory(self.host.index())
+        return None
+
+    def clipboard_notice(self, message):
+        self.tray.showMessage(tr("剪贴板记录"), message)
+
+    def clipboard_error(self, message):
+        self.clipboard_notice(tr("无法启用 Win+V 快捷键") if message == "Win+V"
+                              else tr("剪贴板记录操作失败") + " · " + message)
 
     def tray_activated(self,reason):
         # Use the same styled popup as the gear so Windows' native tray menu cannot add checkmarks.
@@ -237,6 +273,13 @@ class Controller:
         tray.addAction(show_panel)
         tray.addAction("新建绘图",lambda:self.command("draw"))
         tray.addSeparator()
+        # The browser caption opens this shared settings menu, so keep history discoverable here.
+        clipboard_menu = m.addMenu("剪贴板")
+        clipboard_menu.addAction("剪贴板记录…", lambda: self.show_clipboard_history())
+        history_enabled = clipboard_menu.addAction("启用剪贴板记录")
+        history_enabled.setCheckable(True)
+        history_enabled.setChecked(self.clipboard_history.enabled)
+        history_enabled.triggered.connect(self.clipboard_history.set_enabled)
         # The standalone editor retains its display menu. The browser has a one-click caption control.
         self.theme_menu=DisplayMenu("外观",self.panel)
         themes=QActionGroup(self.theme_menu)
@@ -258,7 +301,6 @@ class Controller:
                 caps.addMenu(FixedRegionMenu(caps,self.command))
                 continue
             caps.addAction(label,lambda g=mode:self.command(g))
-        caps.addAction("手动滚动截图",lambda:self.command("manualscroll"))
         caps.addAction("截图取字",lambda:self.command("ocr"))
         caps.addAction("截图翻译",lambda:self.command("translate"))
         from fastcapture.integrations.gemini_settings import GeminiSettings
@@ -266,13 +308,9 @@ class Controller:
         self.auto_action = caps.addAction("定时自动截图…",self.toggle_auto)
         dst = tray.addMenu("截图输出")
         group = QActionGroup(dst)
-        for name in ("编辑器","剪贴板","自动保存","屏幕贴图","打印"):
-            act = dst.addAction(name,lambda n=name:self.set_destination(n))
-            act.setCheckable(True)
-            act.setChecked(self.destination==name)
-            group.addAction(act)
-        for name in ("Word","Excel","PowerPoint","Outlook","外部编辑器"):
-            act = dst.addAction(name,lambda n=name:self.set_destination(n))
+        for name in CAPTURE_OUTPUTS:
+            act = dst.addAction(name)
+            act.triggered.connect(lambda checked=False, n=name: self.set_destination(n))
             act.setCheckable(True)
             act.setChecked(self.destination==name)
             group.addAction(act)
@@ -284,7 +322,6 @@ class Controller:
         self.screen_tools=tools=tray.addMenu("工具")
         for mode,label in [("pick","取色器"),("ruler","像素标尺"),("magnifier","放大镜"),("cross","十字线"),("focus","聚光灯")]:
             tools.addAction(label,lambda g=mode:self.command(g)).setData(mode)
-        tools.addAction("从剪贴板贴图",lambda:self.paste(True)).setData("paste_pin")
         tools.addAction("剪辑录像…",self.edit_video)
         m.addSeparator()
         add_language_menu(m)
@@ -332,6 +369,10 @@ class Controller:
         self.panel.show()
         self.panel.reveal()
         self.panel.raise_()
+        self.start_hotkeys()
+
+    def start_hotkeys(self):
+        # A shell invocation can start the resident service without opening the capture panel.
         if self.hotkeys is None:
             self.hotkeys = self.register_keys(self.shortcuts.values())
             if self.hotkeys.unavailable:
@@ -569,8 +610,11 @@ class Controller:
         return QSettings().value("capture/dir",QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation))
 
     def set_destination(self,name):
-        self.destination = name
-        QSettings().setValue("capture/destination",name)
+        # Migrate the old external-editor preference before tray and hotkey captures use it.
+        self.destination = name if name in CAPTURE_OUTPUTS else "编辑器"
+        settings = QSettings()
+        if settings.value("capture/destination", "编辑器") != self.destination:
+            settings.setValue("capture/destination", self.destination)
 
     def autosave(self,image):
         return save_timestamped_png(self.directory(),image,[])
@@ -671,18 +715,17 @@ class Controller:
             self.restore()
             return
         image,bounds = result[:2]
-        if mode in ("region","fixed","ratio","window","pin","free","scroll","manualscroll","ocr","translate"):
+        if mode in ("region","fixed","ratio","window","pin","free","scroll","ocr","translate"):
             QSettings().setValue("capture/last",bounds)
-        if mode in ("scroll","manualscroll"):
+        if mode == "scroll":
             # Keep the clicked window and child control even when the viewport center is elsewhere.
-            self.scrolljob = ScrollJob(image,bounds,manual=mode=="manualscroll",target_info=result[2] if len(result)>2 else None)
+            self.scrolljob = ScrollJob(image,bounds,target_info=result[2] if len(result)>2 else None)
             self.scrolljob.finished.connect(self.scrolled)
             self.tray.setToolTip(tr("正在滚动截图 · 按 Esc 结束"))
             self.scrolljob.progress.connect(lambda height:self.tray.setToolTip(tr(f"正在滚动截图 · {height} px · Esc 结束")))
             self.scrolljob.advance()
             return
         target=self.capture_target
-        panel_capture=self.panel_capture
         browser_hint=self.tool_hint_anchor is not None
         from_editor = self.editor_capture is not None
         destination=self.capture_destination(mode)
@@ -705,13 +748,12 @@ class Controller:
             from fastcapture.integrations.ocr import OcrDialog
             self.track(OcrDialog(image,translate=mode=="translate"))
         else:
-            self.output(image,destination,target,prefer_editor=panel_capture)
+            self.output(image,destination,target,prefer_editor=destination=="编辑器")
 
     def scrolled(self,image,note):
         self.scrolljob = None
         self.tray.setToolTip("FastCapture")
         target=self.capture_target
-        panel_capture=self.panel_capture
         from_editor = self.editor_capture is not None
         destination=self.capture_destination("scroll")
         self.restore(used=image is not None and not from_editor and destination!="编辑器")
@@ -719,7 +761,7 @@ class Controller:
         if image is None:
             QMessageBox.information(None,tr("滚动截图"),note or "没有捕获到滚动内容")
             return
-        self.output(image,destination,target,prefer_editor=panel_capture)
+        self.output(image,destination,target,prefer_editor=destination=="编辑器")
         if note:
             self.tray.showMessage(tr("滚动截图"),note)
 
@@ -754,7 +796,7 @@ class Controller:
                 printer=QPrinter(QPrinter.HighResolution)
                 dialog=PrintDialog(printer,self.panel)
                 if dialog.exec():paint_pages(printer,[image])
-            elif dest in ("Word","Excel","PowerPoint","Outlook","外部编辑器"):
+            elif dest in ("Word","Excel","PowerPoint","Outlook"):
                 from fastcapture.integrations.integration import send_to
                 send_to(None,image,dest)
             else:
@@ -878,10 +920,12 @@ def main(args):
     install_chrome(application)
     # Apply shell-association upgrades even when a resident instance handles this launch.
     windows.refresh_viewer_art()
-    files=[str(Path(file).resolve()) for file in args[1:]]
+    shell_add = len(args) > 1 and args[1] == "--clipboard-add"
+    files=[str(Path(file).resolve()) for file in args[2 if shell_add else 1:]]
+    requests = ["--clipboard-add", *files] if shell_add else files
     try:
         broker=InstanceBroker()
-        if not broker.start(files):
+        if not broker.start(requests):
             return 0
     except OSError as ex:
         QMessageBox.warning(None,"FastCapture",str(ex))
@@ -901,18 +945,24 @@ def main(args):
     application.installEventFilter(menu_artwork)
     application.setQuitOnLastWindowClosed(False)
     # Explorer launches and logon launches share one resident panel and one set of hotkeys.
-    control = Controller()
+    control = Controller(background=shell_add)
     def activate(paths):
+        if paths and paths[0] == "--clipboard-add":
+            control.tray.show()
+            control.clipboard_history.save_from_shell(paths[1:])
+            return
         if not paths:
             control.show_panel()
         for file in paths:
             control.open_path(Path(file))
     broker.requested.connect(activate)
     try:
-        if files:
-            activate(files)
+        if requests:
+            activate(requests)
         return application.exec()
     finally:
+        # Unhook the reserved shortcut and flush pending local writes on exit.
+        control.clipboard_history.close()
         if control.hotkeys:
             control.hotkeys.close()
         broker.close()

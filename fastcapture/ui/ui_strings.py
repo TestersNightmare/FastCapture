@@ -3,7 +3,53 @@
 Each row contains Simplified Chinese, English, Japanese, German and French.
 Traditional Chinese uses Windows' script mapping for these same interface strings.
 """
-ROWS = """界面语言|Language|表示言語|Sprache|Langue
+ROWS = """剪贴板记录|Clipboard history|クリップボード履歴|Zwischenablageverlauf|Historique du presse-papiers
+当前画面缺少可靠重叠。|The frames lack a reliable overlap.|画像の重なりを確認できません。|Die Bilder haben keine verlässliche Überlappung.|Le chevauchement des images est incertain.
+未检测到继续滚动，可能已到页面末尾。|No further scrolling detected. The page may have ended.|続くスクロールを検出できません。末尾の可能性があります。|Kein weiteres Scrollen erkannt. Möglicherweise ist das Seitenende erreicht.|Aucun défilement détecté. La page est peut-être terminée.
+目标窗口已移动或被遮挡|The target window moved or is obscured|対象ウィンドウが移動または遮蔽されています|Zielfenster verschoben oder verdeckt|La fenêtre cible a bougé ou est masquée
+点击复制 GIF，右键复制原始 WebP|Click to copy GIF, right-click for original WebP|クリックで GIF、右クリックで元の WebP をコピー|Klicken für GIF, Rechtsklick für WebP|Cliquer pour copier le GIF, clic droit pour le WebP original
+选择目标目录|Select destination folder|保存先フォルダーを選択|Zielordner auswählen|Choisir le dossier de destination
+文件已复制|File copied|ファイルをコピーしました|Datei kopiert|Fichier copié
+动图转换失败，已保留原始 WebP|Animation conversion failed; original WebP retained|変換に失敗しました。元の WebP を保持しました|Konvertierung fehlgeschlagen. Original-WebP bleibt erhalten|Conversion échouée. WebP original conservé
+复制原始 WebP|Copy original WebP|元の WebP をコピー|Original-WebP kopieren|Copier le WebP original
+已保留 WebP 原文件|Original WebP retained|元の WebP を保持しました|Original-WebP beibehalten|WebP original conservé
+颜色数量超出 GIF 调色板限制|Too many colors for the GIF palette|GIF の色数制限を超えています|Zu viele Farben für die GIF-Palette|Trop de couleurs pour la palette GIF
+GIF 无法保留半透明像素|GIF cannot preserve partial transparency|GIF は半透明を保持できません|GIF kann Teiltransparenz nicht erhalten|GIF ne conserve pas la transparence partielle
+GIF 无法精确保留帧时长|GIF cannot preserve frame timing exactly|GIF はフレーム時間を正確に保持できません|GIF kann Bildzeiten nicht exakt erhalten|GIF ne conserve pas exactement la durée des images
+无法保留色彩配置或方向信息|Color profile or orientation cannot be preserved|色プロファイルまたは向きを保持できません|Farbprofil oder Ausrichtung kann nicht erhalten werden|Profil colorimétrique ou orientation non conservable
+尺寸超出 GIF 限制|Dimensions exceed GIF limits|GIF の寸法制限を超えています|Abmessungen überschreiten das GIF-Limit|Dimensions au-delà des limites GIF
+动图解码或编码不可用|Animation decoding or encoding unavailable|アニメーションの変換を利用できません|Animationskodierung nicht verfügbar|Décodage ou encodage indisponible
+转换后逐帧校验未通过|Frame verification failed|フレーム検証に失敗しました|Bildprüfung fehlgeschlagen|Vérification des images échouée
+特殊符号|Symbols|特殊記号|Sonderzeichen|Symboles
+已保存到剪贴板记录|Saved to clipboard history|クリップボード履歴に保存しました|Im Zwischenablageverlauf gespeichert|Enregistré dans l’historique
+启用剪贴板记录|Enable clipboard history|クリップボード履歴を有効にする|Zwischenablageverlauf aktivieren|Activer l’historique du presse-papiers
+搜索剪贴板记录|Search clipboard history|クリップボード履歴を検索|Zwischenablageverlauf durchsuchen|Rechercher dans l’historique
+搜索方式|Search by|検索方法|Suchfeld|Mode de recherche
+关键词|Keywords|キーワード|Suchbegriffe|Mots-clés
+连续短语|Phrase|フレーズ|Wortgruppe|Expression
+全部|All|すべて|Alle|Tout
+复制日期|Date copied|コピー日|Kopierdatum|Date de copie
+文件名|File name|ファイル名|Dateiname|Nom du fichier
+尺寸|Dimensions|寸法|Maße|Dimensions
+扩展名|Extension|拡張子|Endung|Extension
+路径|Path|パス|Pfad|Chemin
+输入文字，多个词用空格分隔|Separate keywords with spaces|キーワードをスペースで区切って入力|Suchbegriffe mit Leerzeichen trennen|Séparez les mots par des espaces
+按原顺序搜索短语|Search for an exact phrase|フレーズをそのまま検索|Nach genauer Wortgruppe suchen|Rechercher une expression exacte
+搜索文件名|Search file names|ファイル名を検索|Dateinamen suchen|Rechercher un nom de fichier
+搜索图片名称、格式或尺寸|Image name, format or dimensions|画像名、形式、寸法|Bildname, Format oder Maße|Nom, format ou dimensions de l’image
+搜索文件名、扩展名或路径|File name, extension or path|ファイル名、拡張子、パス|Dateiname, Endung oder Pfad|Nom, extension ou chemin du fichier
+搜索文件路径|Search file paths|ファイルパスを検索|Dateipfade suchen|Rechercher un chemin de fichier
+搜索符号、名称或 Unicode|Symbol, name or Unicode|記号、名前、Unicode|Symbol, Name oder Unicode|Symbole, nom ou Unicode
+箭头、数学、对勾…|Arrow, star, check…|arrow、star、check…|arrow, star, check…|arrow, star, check…
+没有匹配结果|No matches|一致する項目がありません|Keine Treffer|Aucun résultat
+暂无剪贴板记录|No clipboard history yet|クリップボード履歴はありません|Noch kein Zwischenablageverlauf|Aucun historique pour le moment
+选择记录以粘贴|Select an entry to paste|項目を選択して貼り付け|Eintrag zum Einfügen auswählen|Sélectionnez une entrée pour la coller
+清空记录|Clear history|履歴を消去|Verlauf leeren|Effacer l’historique
+确定清空剪贴板记录吗？|Clear all clipboard history?|クリップボード履歴をすべて消去しますか？|Gesamten Zwischenablageverlauf löschen?|Effacer tout l’historique du presse-papiers ?
+剪贴板记录操作失败|Clipboard history operation failed|クリップボード履歴の操作に失敗しました|Aktion für den Zwischenablageverlauf fehlgeschlagen|Échec de l’opération sur l’historique
+无法启用 Win+V 快捷键|Unable to enable the Win+V shortcut|Win+V ショートカットを有効にできません|Win+V konnte nicht aktiviert werden|Impossible d’activer le raccourci Win+V
+已复制到剪贴板|Copied to clipboard|クリップボードにコピーしました|In die Zwischenablage kopiert|Copié dans le presse-papiers
+界面语言|Language|表示言語|Sprache|Langue
 跟随系统|System default|システム設定|Systemsprache|Langue du système
 设置与帮助|Settings and help|設定とヘルプ|Einstellungen und Hilfe|Réglages et aide
 图片浏览器|Image browser|画像ブラウザー|Bildbetrachter|Visionneuse
@@ -86,7 +132,6 @@ Gemini 设置|Gemini settings|Gemini 設定|Gemini-Einstellungen|Réglages Gemin
 上次区域|Last region|前回の領域|Letzter Bereich|Dernière zone
 滚动窗口|Scrolling window|スクロールウィンドウ|Scrollfenster|Fenêtre défilante
 滚动截图|Scrolling capture|スクロールキャプチャ|Scrollaufnahme|Capture défilante
-手动滚动截图|Manual scrolling capture|手動スクロールキャプチャ|Manuelle Scrollaufnahme|Capture à défilement manuel
 桌面贴图|Pin to desktop|デスクトップにピン留め|An Desktop anheften|Épingler au bureau
 屏幕贴图|Pin to screen|画面にピン留め|Am Bildschirm anheften|Épingler à l’écran
 截图取字|Capture text (OCR)|画面の文字を認識|Bildschirmtext erkennen|Reconnaître le texte à l’écran
@@ -255,7 +300,6 @@ Gemini 截图翻译|Translate capture with Gemini|Gemini で画面を翻訳|Aufn
 按住鼠标勾选轮廓|Hold and trace the outline|押したまま輪郭を描く|Gedrückt halten und Umriss zeichnen|Maintenir et tracer le contour
 单击要滚动的窗口|Click the window to scroll|スクロールするウィンドウをクリック|Zu scrollendes Fenster anklicken|Cliquer sur la fenêtre à faire défiler
 到底自动完成|Stops at the bottom|末尾で自動終了|Stoppt am unteren Rand|Arrêt en bas de page
-选区内向下滚动，停顿 4 秒或按 Esc 完成|Scroll in the selection, then pause 4 s or press Esc|範囲内をスクロールし、4 秒待つか Esc で終了|Im Bereich scrollen, dann 4 s warten oder Esc drücken|Faire défiler la sélection, puis attendre 4 s ou appuyer sur Échap
 框选文字|Select text|文字を囲む|Text auswählen|Sélectionner le texte
 松开后识别原文|Release to recognize text|離して文字認識|Zum Erkennen loslassen|Relâcher pour reconnaître le texte
 松开后翻译|Release to translate|離して翻訳|Zum Übersetzen loslassen|Relâcher pour traduire
@@ -758,6 +802,14 @@ FTP（明文）|FTP (unencrypted)|FTP（暗号化なし）|FTP (unverschlüsselt
 退出|Exit|終了|Beenden|Quitter
 更新失败|Update failed|更新失敗|Update fehlgeschlagen|Échec de la mise à jour
 格式转换|Format conversion|形式変換|Formatkonvertierung|Conversion de format
+仅支持动态 WebP 转换|Only animated WebP conversion is supported|アニメーション WebP のみ変換できます|Nur animierte WebP-Dateien werden konvertiert|Seuls les WebP animés sont convertis
+静态 WebP 无需转换为 GIF|Static WebP images do not need GIF conversion|静止 WebP は GIF に変換する必要がありません|Statische WebP-Bilder müssen nicht in GIF umgewandelt werden|Les images WebP fixes ne nécessitent pas de conversion en GIF
+选择 WebP 图片|Select WebP image|WebP 画像を選択|WebP-Bild auswählen|Choisir une image WebP
+导出 GIF|Export GIF|GIF を書き出す|GIF exportieren|Exporter en GIF
+正在转换图片…|Converting image…|画像を変換中…|Bild wird konvertiert…|Conversion de l’image…
+请选择有效的 WebP 图片|Select a valid WebP image|有効な WebP 画像を選択してください|Bitte ein gültiges WebP-Bild auswählen|Choisissez une image WebP valide
+图片转换失败|Image conversion failed|画像の変換に失敗しました|Bildkonvertierung fehlgeschlagen|Échec de la conversion de l’image
+覆盖现有文件？|Overwrite the existing file?|既存のファイルを上書きしますか？|Vorhandene Datei überschreiben?|Remplacer le fichier existant ?
 自定义|Custom|カスタム|Eigene Größe|Personnalisé
 图标边长|Icon side length|アイコンの一辺|Kantenlänge|Côté de l’icône
 选择 PNG 图片|Select PNG image|PNG 画像を選択|PNG-Bild auswählen|Choisir une image PNG

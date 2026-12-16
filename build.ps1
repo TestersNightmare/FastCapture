@@ -2,7 +2,9 @@ param(
     [string]$Ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source,
     [string]$FfmpegLicense = (Join-Path (Split-Path (Split-Path $Ffmpeg)) 'LICENSE'),
     [string]$InstallPath = 'dist\FastCapture',
-    [string]$InnoCompiler
+    [string]$InnoCompiler,
+    [switch]$PackageOnly,
+    [switch]$SkipInstaller
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
@@ -10,19 +12,25 @@ $originalPath = $env:PATH
 $originalPythonPath = $env:PYTHONPATH
 $originalCache = $env:PYINSTALLER_CONFIG_DIR
 try {
-    if (-not $InnoCompiler) {
+    if (-not $SkipInstaller -and -not $InnoCompiler) {
         $InnoCompiler = @((Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
             Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
     }
-    if (-not $InnoCompiler) { throw "Install Inno Setup 6 or pass -InnoCompiler." }
+    if (-not $SkipInstaller -and -not $InnoCompiler) { throw "Install Inno Setup 6 or pass -InnoCompiler." }
     $tools = (New-Item -ItemType Directory -Force build\packtools).FullName
     $env:PYTHONPATH = @($tools,$originalPythonPath) -join ';'
     py -3.12 -c "import PyInstaller, PySide6"
     if ($LASTEXITCODE -ne 0) {
         py -3.12 -m pip install --upgrade --target $tools PySide6==6.10.0 PyInstaller==6.19.0
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare the Python build dependencies." }
+    }
+    # Animated WebP decoding and exact GIF encoding are bundled with the application.
+    py -3.12 -c "import PIL; from PIL import features; assert PIL.__version__ == '12.0.0' and features.check('webp')" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        py -3.12 -m pip install --upgrade --target $tools Pillow==12.0.0
+        if ($LASTEXITCODE -ne 0) { throw "Could not prepare Pillow for animated images." }
     }
     py -3.12 -m fastcapture.app.release_version build\windows-version.txt
     if ($LASTEXITCODE -ne 0) { throw "Invalid VERSION or Windows version resource." }
@@ -43,12 +51,21 @@ try {
     & $pythonExe -m PyInstaller --noconfirm --distpath build\package --workpath build\freeze FastCapture.spec
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($LASTEXITCODE)" }
     # Produce the publishable installer even if the developer's portable copy is currently open.
-    & $InnoCompiler /Q FastCapture.iss
-    if ($LASTEXITCODE -ne 0) { throw "Release installer packaging failed." }
-    & $pythonExe scripts\install_portable.py $InstallPath
-    if ($LASTEXITCODE -ne 0) { throw "Could not refresh portable files. The installer is in release." }
-    Write-Output (Resolve-Path 'release\FastCapture-Setup-x64.exe').Path
-    Write-Output (Resolve-Path (Join-Path $InstallPath 'FastCapture.exe')).Path
+    if (-not $SkipInstaller) {
+        # Generate shell registrations from the same formats supported by the viewer.
+        py -3.12 -m scripts.build_file_associations
+        if ($LASTEXITCODE -ne 0) { throw "Could not generate file associations." }
+        & $InnoCompiler /Q FastCapture.iss
+        if ($LASTEXITCODE -ne 0) { throw "Release installer packaging failed." }
+        Write-Output (Resolve-Path 'release\FastCapture-Setup-x64.exe').Path
+    }
+    if (-not $PackageOnly) {
+        & $pythonExe scripts\install_portable.py $InstallPath
+        if ($LASTEXITCODE -ne 0) { throw "Could not refresh portable files. The installer is in release." }
+        Write-Output (Resolve-Path (Join-Path $InstallPath 'FastCapture.exe')).Path
+    } else {
+        Write-Output (Resolve-Path 'build\package\FastCapture\FastCapture.exe').Path
+    }
 } finally {
     $env:PATH = $originalPath
     $env:PYTHONPATH = $originalPythonPath
